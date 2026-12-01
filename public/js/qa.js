@@ -8,7 +8,7 @@ import {
   DATE_FIELD, ACTIVE_DAYS, PALETTE, OTHER_COLOR, SARS2_MAX,
 } from './config.js';
 import {
-  embed, panel, whenVisible, dataTable, viralMeta, fmt, setFooter, getParam, setParams, linkTo, LINK_TIP, LINK_COL, SPINNER,
+  embed, panel, whenVisible, dataTable, viralMeta, fmt, setFooter, getParam, setParams, slowNote, linkTo, LINK_TIP, LINK_COL, SPINNER,
 } from './charts.js';
 
 const DAY = 86400000;
@@ -723,8 +723,10 @@ function control(row, c) {
 
 const root = document.getElementById('qa-root');
 root.innerHTML = `<div class="panel-loading" aria-busy="true">${SPINNER}</div>`;
+const rootDone = slowNote(root);
 await loadFields();
 const orgs = merge((await valuesOf(QA_FILTER_FIELD, null).catch(() => ({ buckets: [] }))).buckets);
+rootDone();
 root.innerHTML = '';
 
 // Filter bar: sticks under the site header so the active filter stays in view.

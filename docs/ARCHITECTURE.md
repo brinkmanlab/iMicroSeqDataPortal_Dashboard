@@ -51,7 +51,7 @@ Each panel loads when it scrolls near the viewport (`whenVisible`). Identical qu
 | anything else | `ASSETS` (static files). |
 | cron `30 8 * * *` (`[triggers]` in `wrangler.toml`) | POSTs to the `DEPLOY_HOOK_URL` secret, which starts a Workers Build of `main`. Logs an error if the secret is missing or the hook fails. |
 
-If the proxy fails or takes longer than 10 s (`PROXY_TIMEOUT_MS`), `public/js/api.js` calls the portal API directly, retrying once after 0.8 s. Static headers (browser cache lifetimes) are in `public/_headers`.
+If the proxy fails or has not answered after 4 s (`HEDGE_MS`), `public/js/api.js` also calls the portal API directly; the first good answer wins. The proxy request keeps running so its answer is cached (unless the visitor leaves); a direct request that loses is cancelled. If both fail: one last direct try after 0.8 s. So a slow query costs at most one extra portal request. The first answer is the only one used, so numbers don't change after they appear. Panels still loading after 2 s (`SLOW_MS`) show `SLOW_MESSAGE` and an estimated bar: ~85% full `HEDGE_MS + PORTAL_SLOW_MS` after loading started, then a slow creep to 95% (`slowNote` in `public/js/charts.js`); still with reduced motion. The footer bracket after the caching sentence follows `x-cache` (`source` in `public/js/api.js`, `sourceText` in `public/js/charts.js`): loading, live or cached copy, with the oldest fetch time on the page. Static headers (browser cache lifetimes) are in `public/_headers`.
 
 ## Nightly pipeline
 

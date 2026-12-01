@@ -2,11 +2,19 @@
 // Edit, save, preview with `npm run dev`, then publish (see docs/SOP.md).
 
 // Data API. The site calls its own Worker proxy first (cached, compressed)
-// and falls back to the portal API directly if the proxy fails.
+// and the portal API directly if the proxy fails or is slow.
 export const API_PROXY = '/api/graphql';
 export const API_DIRECT = 'https://arranger-environmental.imicroseq-dataportal.ca/graphql';
-// Proxy slower than this (ms) -> give up on it and call the portal API directly.
-export const PROXY_TIMEOUT_MS = 10000;
+// Proxy slower than this (ms) -> also call the portal API directly, first answer wins.
+// Lower = more load on the portal.
+export const HEDGE_MS = 4000;
+// Typical time (ms) the portal takes to answer directly when it is slow (measured Dec 2026: 3.8-5.5 s).
+export const PORTAL_SLOW_MS = 4600;
+// Still loading after this (ms) -> show this message under the spinner, with a bar below it.
+// The bar is only an estimate: ~85% full when a direct answer is expected
+// (HEDGE_MS + PORTAL_SLOW_MS after loading started), then it creeps.
+export const SLOW_MS = 2000;
+export const SLOW_MESSAGE = 'Fetching data still, please wait…';
 
 // Date field used for every time axis.
 export const DATE_FIELD = 'sample_collection_start_date';

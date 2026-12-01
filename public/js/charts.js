@@ -1,7 +1,7 @@
 // Shared page helpers: panel states, Vega embedding, data tables, URL state, footer.
 // Vega, Vega-Lite and vegaEmbed are globals loaded from the CDN in each page.
-import { PALETTE, OTHER_COLOR, HELP_URL, SOURCE_URL } from './config.js';
-import { fetchedAt, portalUrl } from './api.js';
+import { PALETTE, OTHER_COLOR, HELP_URL, SOURCE_URL, SLOW_MS, SLOW_MESSAGE, HEDGE_MS, PORTAL_SLOW_MS } from './config.js';
+import { source, portalUrl } from './api.js';
 
 const SCHEMA = 'https://vega.github.io/schema/vega-lite/v6.json';
 
@@ -121,6 +121,22 @@ function loading(el) {
   el.innerHTML = `<div class="panel-loading" aria-busy="true">${SPINNER}</div>`;
 }
 
+// Still loading after SLOW_MS: say so in el, with an estimated bar. Call the returned function when loading ends.
+export function slowNote(el) {
+  let note;
+  const timer = setTimeout(() => {
+    note = document.createElement('div');
+    note.className = 'slow-note';
+    note.innerHTML = `<p role="status">${SLOW_MESSAGE}</p><div class="slow-bar" aria-hidden="true"><span></span></div>`;
+    note.style.setProperty('--slow-bar-ms', `${HEDGE_MS + PORTAL_SLOW_MS - SLOW_MS}ms`);
+    (el.querySelector('.panel-loading') || el).append(note);
+  }, SLOW_MS);
+  return () => {
+    clearTimeout(timer);
+    note?.remove();
+  };
+}
+
 export function failed(el, err, retry) {
   console.error(err);
   el.innerHTML = '';
@@ -152,11 +168,14 @@ export async function panel(el, work) {
   const stale = () => run !== el.panelRun;
   if (el.querySelector('canvas, svg')) el.classList.add('panel-updating');
   else loading(el);
+  el.slowDone?.(); // an older run still loading: its message goes, the new run starts its own
+  const done = (el.slowDone = slowNote(el));
   try {
     await work(el, stale);
   } catch (err) {
     if (!stale()) failed(el, err, () => panel(el, work));
   }
+  done();
   if (!stale()) el.classList.remove('panel-updating');
   setFooter();
 }
@@ -276,11 +295,23 @@ export function viralMeta() {
 }
 const viralDate = () => viralMeta().then((m) => (m ? new Date(m.generatedAt).toLocaleDateString('en-CA', { dateStyle: 'medium' }) : 'unavailable'));
 
-export function setFooter() {
+// Footer bracket after the caching sentence: follows where the data came from.
+export function sourceText({ state, at }) {
+  const when = at && new Date(at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' });
+  if (state === 'loading') return ' (loading…)';
+  if (state === 'live') return ` (live, fetched ${when})`;
+  if (state === 'cached') return ` (cached copy, fetched ${when})`;
+  return '';
+}
+
+function showSource() {
   const f = document.getElementById('footer-fetched');
-  if (f && fetchedAt) {
-    f.textContent = ` (${new Date(fetchedAt).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })})`;
-  }
+  if (f) f.textContent = sourceText(source);
+}
+globalThis.document?.addEventListener('datasource', showSource);
+
+export function setFooter() {
+  showSource();
   const asof = document.getElementById('footer-viral-asof');
   if (asof) viralDate().then((d) => { asof.textContent = d; });
   const help = document.getElementById('footer-help');

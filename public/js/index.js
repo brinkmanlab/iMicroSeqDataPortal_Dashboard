@@ -3,7 +3,7 @@
 import { gql, aliasedMany, and, isIn, dateRange, periodRange, months } from './api.js';
 import { trimBrackets, isNull, parseCoord, monthKey } from './rules.js';
 import { DATE_FIELD, ACTIVE_DAYS, PALETTE } from './config.js';
-import { embed, panel, whenVisible, dataTable, colorScale, setFooter, linkTo, LINK_TIP, LINK_COL, SPINNER } from './charts.js';
+import { embed, panel, whenVisible, dataTable, colorScale, setFooter, slowNote, linkTo, LINK_TIP, LINK_COL, SPINNER } from './charts.js';
 import { drawMap } from './map.js';
 
 const DAY = 86400000;
@@ -88,6 +88,7 @@ const HERO_IDS = ['hero-samples', 'hero-sites', 'hero-recent', 'hero-organisms',
 async function hero() {
   const err = document.getElementById('hero-error');
   for (const id of HERO_IDS) document.getElementById(id).innerHTML = SPINNER; // again on retry
+  const done = slowNote(document.getElementById('hero'));
   try {
     const d = await loadIndex();
     err.hidden = true;
@@ -112,6 +113,7 @@ async function hero() {
     btn.onclick = hero;
     err.append(btn);
   }
+  done();
   setFooter();
 }
 

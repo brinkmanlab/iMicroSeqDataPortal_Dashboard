@@ -78,7 +78,7 @@ Emergency only, if Cloudflare builds are down: `npm run cf:deploy` from your com
 
 Proof of concept for demonstration only. Not for scientific interpretation. Check numbers against the [data portal](https://imicroseq-dataportal.ca/).
 
-**Freshness.** All panels except viral loads are live, cached up to 1 hour. Viral loads are rebuilt nightly. The footer shows both dates.
+**Freshness.** All panels except viral loads are live, cached up to 1 hour. Viral loads are rebuilt nightly. The footer shows both dates, and whether the page is live or a cached copy.
 
 **Share a view.** Set the controls, copy the browser address.
 
