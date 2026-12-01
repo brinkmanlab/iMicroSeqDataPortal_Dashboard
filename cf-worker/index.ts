@@ -1,7 +1,7 @@
 // Cloudflare Worker. Everything else is static assets from public/:
 //   POST /api/graphql  -> portal GraphQL API, responses edge-cached for an hour
 //   GET  /tiles/...    -> CARTO map tiles, API key added here so it never reaches the browser
-//   nightly cron       -> calls the Workers Builds deploy hook, which rebuilds viral data and redeploys
+//   cron (Mon, Thu)    -> calls the Workers Builds deploy hook, which rebuilds viral data and redeploys
 
 export interface Env {
   ASSETS: { fetch(input: RequestInfo, init?: RequestInit): Promise<Response> };
@@ -110,13 +110,13 @@ export default {
 
   async scheduled(_event: unknown, env: Env, ctx: Ctx): Promise<void> {
     if (!env.DEPLOY_HOOK_URL) {
-      console.error('DEPLOY_HOOK_URL secret is not set; nightly rebuild skipped');
+      console.error('DEPLOY_HOOK_URL secret is not set; scheduled rebuild skipped');
       return;
     }
     ctx.waitUntil(
       fetch(env.DEPLOY_HOOK_URL, { method: 'POST' }).then((res) => {
         if (!res.ok) console.error(`Deploy hook failed: ${res.status}`);
-        else console.log('Nightly rebuild started');
+        else console.log('Scheduled rebuild started');
       }),
     );
   },

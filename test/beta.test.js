@@ -22,6 +22,17 @@ test('siteList: every site but "Not Applicable", labels made unique by city, the
   assert.deepEqual([s[1].city, s[4].province], ['Calgary', 'Manitoba']);
 });
 
+test('siteList: "(historic)" in the menu only, for sites without recent data', () => {
+  const idx = structuredClone(IDX);
+  idx.p[0].c[0].s[0].last = '2023-12-31';
+  idx.p[0].c[0].s[1].last = '2024-06-01';
+  const s = siteList(idx, Date.parse('2024-12-31'));
+  assert.deepEqual(s.map((x) => x.menu), [
+    'North (Calgary, Alberta) (historic)', 'Not Provided', 'North (Edmonton)', 'North (Calgary, Manitoba)', 'Winnipeg',
+  ]);
+  assert.equal(s[0].label, 'North (Calgary, Alberta)');
+});
+
 test('bestUnit: unit with the most dates, for one gene or all genes', () => {
   const file = { Flu: { N1: { 'C/L': { d: ['a', 'b'] }, 'C/ml': { d: ['a'] } }, N2: { 'C/ml': { d: ['b', 'c'] } } } };
   assert.equal(bestUnit(file, 'Flu', 'All'), 'C/ml');

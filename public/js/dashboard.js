@@ -1,4 +1,4 @@
-// Interactive Dashboard page: sample explorer (live) and viral loads (nightly files, js/viral.js).
+// Interactive Dashboard page: sample explorer (live) and viral loads (files from the scheduled build, js/viral.js).
 // Data quality checks are their own page (qa.html, js/qa.js), linked from the footer.
 import { gql, aliasedMany, and, isIn, dateRange, periodRange, years, months } from './api.js';
 import { trimBrackets, monthKey } from './rules.js';

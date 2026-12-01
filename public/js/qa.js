@@ -1,5 +1,5 @@
 // Data quality checks page (qa.html) for data stewards, linked from the Interactive Dashboard footer.
-// All live except "Viral measurement values", which comes from the nightly build (data/viral/meta.json).
+// All live except "Viral measurement values", which comes from the scheduled build (data/viral/meta.json).
 // Field dropdowns list every portal field: the list comes live from the API (configs.extended).
 import { gql, aliased, aliasedMany, and, isIn, not, dateRange, periodRange, years, months, fieldList } from './api.js';
 import { trimBrackets, isNull, parseCoord, valuePattern } from './rules.js';
@@ -615,12 +615,12 @@ async function locations(el, tableEl) {
     { file: 'qa-locations' });
 }
 
-// ─── 9. Viral measurement values (nightly build) ─────────────────────────────
+// ─── 9. Viral measurement values (scheduled build) ─────────────────────────────
 
 async function measurements(el, tableEl) {
   const m = await viralMeta();
   if (!m?.qa) {
-    el.innerHTML = '<p class="qa-ok">Available after the next nightly build.</p>';
+    el.innerHTML = '<p class="qa-ok">Available after the next scheduled build.</p>';
     return;
   }
   const q = m.qa;
@@ -650,7 +650,7 @@ async function measurements(el, tableEl) {
       tooltip: [{ field: 'cat', title: 'Measurement' }, { field: 'n', type: 'quantitative', title: 'Count', format: ',' }, { field: 'pct', type: 'quantitative', title: 'Share', format: '.1%' }],
     },
   });
-  if (FILTER) note(el, 'Not limited by the organisation filter: the nightly build counts all organisations.');
+  if (FILTER) note(el, 'Not limited by the organisation filter: the scheduled build counts all organisations.');
   note(el, `${fmt(total)} measurements in ${fmt(m.records)} RT-PCR records; ${fmt(q.noDate)} records have no collection date and are left out. Build of ${new Date(m.generatedAt).toLocaleDateString('en-CA', { dateStyle: 'medium' })}.`);
   const table = [
     ...q.textValues.map(([v, n]) => ({ kind: 'Text value', value: v, n })),
@@ -690,7 +690,7 @@ const CHECKS = [
   ]],
   ['Values written more than one way', 'Values that differ only by capitals, spacing or ontology id, and fields holding several values in one. Any other field: see Field profile.', names],
   ['Sites without usable coordinates', 'Sites whose latitude/longitude is missing or not a number, by province. These sit at the province capital on the map.', locations],
-  ['Viral measurement values', 'Why RT-PCR measurements are or are not plotted. From the nightly build.', measurements],
+  ['Viral measurement values', 'Why RT-PCR measurements are or are not plotted. From the scheduled build.', measurements],
 ];
 
 // Fields grouped: key fields first, then every other portal field A-Z.

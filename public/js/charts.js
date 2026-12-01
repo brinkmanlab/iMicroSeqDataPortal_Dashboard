@@ -284,7 +284,7 @@ export function setParams(obj) {
 
 // ─── Footer ──────────────────────────────────────────────────────────────────
 
-// Tiny meta.json written by the nightly build: date for the footer, counts for the QA panel.
+// Tiny meta.json written by the scheduled build: date for the footer, counts for the QA panel.
 // Fetched once per page; null if missing.
 let metaPromise;
 export function viralMeta() {

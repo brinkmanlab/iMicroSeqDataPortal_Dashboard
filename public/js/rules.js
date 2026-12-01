@@ -1,4 +1,4 @@
-// Data rules shared by the browser and the nightly build (Node). No DOM here.
+// Data rules shared by the browser and the scheduled build (Node). No DOM here.
 import { NULL_TERMS, SARS2, SARS2_MAX } from './config.js';
 
 // "Alberta [GAZ:00002560]" -> "Alberta"

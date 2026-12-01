@@ -14,10 +14,11 @@ run_worker_first = ["/api/*", "/tiles/*"]
 [observability]
 enabled = true
 
-# Nightly at 08:30 UTC the Worker calls DEPLOY_HOOK_URL (a secret), so Workers Builds
+# Mondays and Thursdays at 08:30 UTC the Worker calls DEPLOY_HOOK_URL (a secret), so Workers Builds
 # rebuilds the viral data from main and redeploys. See docs/SOP.md section 3.
+# Use day names: in Cloudflare crons 1 is Sunday, not Monday.
 [triggers]
-crons = ["30 8 * * *"]
+crons = ["30 8 * * MON,THU"]
 
 [env.production]
 # Same name as the Worker that serves the production domain today, so cutover deploys over it in place.

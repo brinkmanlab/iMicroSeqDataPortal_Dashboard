@@ -21,6 +21,8 @@ export const DATE_FIELD = 'sample_collection_start_date';
 
 // A site is "active" if it has a sample collected within this many days.
 export const ACTIVE_DAYS = 365;
+// Site menus (viral loads, and Add a site on the beta page): added to sites with no RT-PCR viral load data within ACTIVE_DAYS.
+export const HISTORIC_SUFFIX = ' (historic)';
 
 // Explorer: fields offered on the X axis / Segment By dropdowns.
 // key = portal field name, value = label shown on the page.
@@ -123,7 +125,7 @@ export const NULL_TERMS = [
   'Restricted Access',
 ];
 
-// Viral loads (applied by the nightly build, scripts/build-viral-loads.mjs).
+// Viral loads (applied by the scheduled build, scripts/build-viral-loads.mjs).
 export const VIRAL_ASSAY = 'Reverse transcription polymerase chain reaction assay';
 export const SARS2 = 'Severe acute respiratory syndrome coronavirus 2';
 export const SARS2_MAX = 2000; // SARS-CoV-2 values above this are dropped before averaging

@@ -191,6 +191,9 @@ function statLeaf(byDate) {
   return leaf;
 }
 
+// Latest date with a value, any target: the Site dropdown marks sites without recent data.
+const lastDate = (series) => [...series.values()].flatMap((m) => [...m.keys()]).reduce((a, b) => (a > b ? a : b));
+
 // Roll site cells into a stats map (org/gene/unit -> date -> { v: stat, r: stat|null }).
 function rollInto(stats, siteSeries) {
   for (const [k, byDate] of siteSeries) {
@@ -232,7 +235,7 @@ export function buildOutput(store, meta) {
       for (const s of tree.get(p).get(c).sort((a, b) => byName(a.site, b.site))) {
         const id = uniqueId(slug(s.site), usedS);
         files.set(`site/${id}.json`, nest(s.series, siteLeaf));
-        sites.push({ n: s.site, id, t: targetsOf(s.series.keys()) });
+        sites.push({ n: s.site, id, t: targetsOf(s.series.keys()), last: lastDate(s.series) });
         rollInto(cStats, s.series);
         rollInto(pStats, s.series);
         if (s.site !== BLANK && !(lookupN[s.site] >= s.n)) {

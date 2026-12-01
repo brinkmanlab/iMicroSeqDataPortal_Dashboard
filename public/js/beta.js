@@ -1,13 +1,13 @@
 // Beta page (beta.html): charts not ready for the public. Hidden, not protected: no page links to it (open /beta).
 // Compare sites: each site's viral load LOESS trend divided by that site's own peak in the date range, so sites
 // with different units, labs and levels share one y axis (% of site peak).
-// Data: the nightly site files in data/viral/ (scripts/build-viral-loads.mjs); nothing extra is built.
+// Data: the scheduled build's site files in data/viral/ (scripts/build-viral-loads.mjs); nothing extra is built.
 // Browser globals are only touched inside functions and in the last lines, so the pure helpers import fine in Node.
 import { PALETTE, LOESS_SPAN, LOESS_SPAN_MIN, LOESS_SPAN_MAX, BETA_COMPARE_SITES } from './config.js';
 import { BLANK } from './rules.js';
 import {
-  BASE, ALL, PRESETS, toggle, fillSelect, getJSON, siteSeries, withTrend, parseSpan, rangeStart, pickOrganism, label,
-  day, dateWindow, xScale, dayText, presetButtons, rangeNote, onDateBox,
+  BASE, ALL, PRESETS, toggle, fillSelect, getJSON, siteSeries, withTrend, parseSpan, rangeStart, pickOrganism, label, siteText,
+  day, dateWindow, xScale, presetButtons, rangeNote, onDateBox,
 } from './viral.js';
 import { embed, colorScale, panel, failed, dataTable, getParam, setParams } from './charts.js';
 
@@ -19,9 +19,10 @@ const sig = (v) => (Number.isFinite(v) ? String(Number(v.toPrecision(4))) : '');
 
 // index.json -> every site (province "Not Applicable" left out, as on the dashboard) with a unique label:
 // its name, plus the city if another site has that name, plus the province if that's still not enough.
-export function siteList(idx) {
+// menu: the label as "Add a site" shows it (chart and chips use the plain label).
+export function siteList(idx, now = Date.now()) {
   const sites = idx.p.filter((p) => p.n !== 'Not Applicable').flatMap((p) => p.c.flatMap((c) =>
-    c.s.map((s) => ({ id: s.id, n: s.n, city: c.n, province: p.n, t: s.t }))));
+    c.s.map((s) => ({ id: s.id, n: s.n, city: c.n, province: p.n, t: s.t, last: s.last }))));
   const count = (key) => {
     const m = new Map();
     for (const s of sites) m.set(key(s), (m.get(key(s)) || 0) + 1);
@@ -33,6 +34,7 @@ export function siteList(idx) {
     s.label = sameName(s) === 1 ? label(s.n)
       : sameCity(s) === 1 ? `${label(s.n)} (${label(s.city)})`
       : `${label(s.n)} (${label(s.city)}, ${s.province})`;
+    s.menu = siteText(s.label, s.last, now);
   }
   return sites;
 }
@@ -189,7 +191,7 @@ function fillAdd(el, sites, chosen, organism) {
       groups.set(s.province, g);
       el.append(g);
     }
-    groups.get(s.province).append(new Option(s.label, s.id));
+    groups.get(s.province).append(new Option(s.menu, s.id));
   }
   el.value = '';
 }
@@ -205,7 +207,8 @@ function compareSites(rootEl) {
   let lost = 0; // sites in the address that aren't in the data (said once)
   let seq = 0;
   let shownDates = [];
-  let shown = null; // { from, to } on screen: kept when the sites or other choices change
+  let shown = null; // { from, to } on screen: kept when the sites or other choices change. Null after a snap: st still has the chosen dates
+  let snapped = null; // { from, to } on screen after a snap
   // Another choice: same dates as now, so the x-axis stays put.
   const keep = () => { if (shown) Object.assign(st, shown); };
   // Viewer's choices; null = default. Resolved against the data on every update.
@@ -289,11 +292,11 @@ function compareSites(rootEl) {
     $('beta-date-range').classList.toggle('hidden', !dates.length);
     const win = dateWindow(dates, st.from, st.to);
     const { from, to } = win;
-    if (dates.length) shown = { from, to };
+    if (dates.length) shown = win.snapped ? null : { from, to };
+    snapped = win.snapped ? { from, to } : null;
     syncDates(dates, from, to);
     const withData = per.filter((p) => p.series.length).length;
-    rangeNote($('beta-range-note'), win, dates, withData === 1 ? 'This site has' : 'These sites have',
-      () => { st.from = dates[0]; st.to = null; update(); });
+    rangeNote($('beta-range-note'), win, dates, withData === 1 ? 'This site has' : 'These sites have');
 
     const span = st.span ?? LOESS_SPAN;
     $('beta-span').value = span;
@@ -317,7 +320,7 @@ function compareSites(rootEl) {
     notice([
       lost ? `${lost} site${lost > 1 ? 's' : ''} in the address ${lost > 1 ? 'are' : 'is'} not in the viral load data and left out.` : '',
       missing.length ? `No ${what} data: ${missing.join(', ')}.` : '',
-      outside.length && !win.empty ? `No data in this date range: ${outside.join(', ')}.` : '',
+      outside.length ? `No data in this date range: ${outside.join(', ')}.` : '',
       flat.length ? `Trend is 0 throughout this date range, so it can't be scaled: ${flat.join(', ')}.` : '',
       st.raw && units.length > 1 ? `These sites use different units (${units.join('; ')}), so raw values can't be compared. Turn % of each site's peak back on.` : '',
     ].filter(Boolean).join(' '));
@@ -332,8 +335,7 @@ function compareSites(rootEl) {
       narrow: chartEl.clientWidth < 600,
       from,
       to,
-      empty: !chosen.length ? 'Add a site to compare'
-        : win.empty && dates.length ? `No data between ${dayText(from)} and ${dayText(to)}` : 'No data for selected filters',
+      empty: chosen.length ? 'No data for selected filters' : 'Add a site to compare',
     });
     try {
       const res = await embed(chartEl, spec);
@@ -382,8 +384,9 @@ function compareSites(rootEl) {
       keep();
       update();
     };
-    $('beta-from').onchange = onDateBox(st, 'from', update);
-    $('beta-to').onchange = onDateBox(st, 'to', update);
+    const settle = () => { if (snapped) Object.assign(st, snapped); };
+    $('beta-from').onchange = onDateBox(st, 'from', update, settle);
+    $('beta-to').onchange = onDateBox(st, 'to', update, settle);
     rootEl.querySelectorAll('.viral-preset').forEach((b) => b.addEventListener('click', () => {
       // 12 months is the default (no dates in the URL); other presets become explicit dates.
       const months = PRESETS.find(([t]) => t === b.dataset.preset)[1];

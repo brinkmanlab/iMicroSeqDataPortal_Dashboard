@@ -311,12 +311,21 @@ test('buildOutput: tree, lookup, unique ids, rollups equal site values', () => {
   assert.equal(r.sel.siteName, 'Site B');
   assert.equal(r.file, `site/${on.c[1].s[1].id}`);
   assert.ok(r.single);
-  const all = resolve(index, {});
+  const all = resolve(index, {}, Date.parse('2024-06-01'));
   assert.equal(all.file, `province/${on.id}`);
   assert.equal(all.sel.organism, SARS2);
   assert.equal(all.sel.gene, 'N1'); // only one gene: no "All"
   // Same site name in two cities is labelled with its city when listed together.
   assert.ok(all.opts.site.some((o) => o.text === 'Site A (Other)'));
+  // No data for over ACTIVE_DAYS: "(historic)". Site A's data ends 2024-01-01, Site B's 2024-01-02.
+  assert.deepEqual(on.c[1].s.map((s) => s.last), ['2024-01-01', '2024-01-02']);
+  const texts = (now, idx = index) => resolve(idx, {}, Date.parse(now)).opts.site.map((o) => o.text);
+  assert.deepEqual(texts('2024-12-31'), ['Site A (Other)', 'Site A (Peterborough)', 'Site B']);
+  assert.deepEqual(texts('2025-01-01'), ['Site A (Other) (historic)', 'Site A (Peterborough) (historic)', 'Site B']);
+  assert.deepEqual(texts('2025-01-02'), ['Site A (Other) (historic)', 'Site A (Peterborough) (historic)', 'Site B (historic)']);
+  // An index.json from before the build wrote "last": no labels.
+  const noLast = JSON.parse(JSON.stringify(index, (k, v) => (k === 'last' ? undefined : v)));
+  assert.ok(texts('2030-01-01', noLast).every((t) => !t.includes('historic')));
   // "Not Applicable" is never offered as a province, even when it sorts first.
   const na = resolve({ ...index, p: [{ ...on, n: 'Not Applicable' }, ...index.p] }, { province: 'Not Applicable' });
   assert.ok(!na.opts.province.includes('Not Applicable'));
@@ -378,14 +387,15 @@ test('day: real dates with a full year only', () => {
   }
 });
 
-test('dateWindow: default last 12 months of data; chosen dates kept, not trimmed', () => {
+test('dateWindow: default last 12 months of data; chosen dates kept, not trimmed; no data in them: snapped', () => {
   const dates = ['2023-01-01', '2023-12-31', '2024-03-01', '2024-06-15'];
-  assert.deepEqual(dateWindow(dates, null, null), { from: '2023-12-31', to: '2024-06-15', empty: false });
-  // A window after the data (e.g. kept from a site with newer data) stays as chosen, and says it's empty.
-  assert.deepEqual(dateWindow(dates, '2025-11-27', '2026-11-27'), { from: '2025-11-27', to: '2026-11-27', empty: true });
-  assert.deepEqual(dateWindow(dates, '2022-01-01', '2024-12-31'), { from: '2022-01-01', to: '2024-12-31', empty: false });
-  assert.deepEqual(dateWindow(dates, '2024-04-01', '2024-01-01'), { from: '2024-01-01', to: '2024-04-01', empty: false });
-  assert.equal(dateWindow(dates, '2023-02-01', '2023-12-01').empty, true);
+  assert.deepEqual(dateWindow(dates, null, null), { from: '2023-12-31', to: '2024-06-15', snapped: false });
+  // A window after the data (e.g. kept from a site with newer data) snaps to the last 12 months of data.
+  assert.deepEqual(dateWindow(dates, '2025-11-27', '2026-11-27'), { from: '2023-12-31', to: '2024-06-15', snapped: true });
+  assert.deepEqual(dateWindow([], '2025-11-27', '2026-11-27'), { from: '2025-11-27', to: '2026-11-27', snapped: false });
+  assert.deepEqual(dateWindow(dates, '2022-01-01', '2024-12-31'), { from: '2022-01-01', to: '2024-12-31', snapped: false });
+  assert.deepEqual(dateWindow(dates, '2024-04-01', '2024-01-01'), { from: '2024-01-01', to: '2024-04-01', snapped: false });
+  assert.equal(dateWindow(dates, '2023-02-01', '2023-12-01').snapped, true);
   assert.equal(dayText('2024-06-05'), 'Jun 5, 2024');
 });
 

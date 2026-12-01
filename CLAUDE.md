@@ -5,7 +5,7 @@ Proof-of-concept dashboard for the [Canadian iMicroSeq Data Portal](https://imic
 ## Hard constraints
 
 - Hosting is **Cloudflare Workers free tier**. No paid features (KV/D1/R2 not used; Cache API only).
-- Data is fetched **live** from the portal GraphQL API wherever possible. Only viral loads are precomputed (Cloudflare Workers Builds, on push to main and nightly via the Worker cron and a deploy hook), because measurement values are text and can't be aggregated by the API.
+- Data is fetched **live** from the portal GraphQL API wherever possible. Only viral loads are precomputed (Cloudflare Workers Builds, on push to main and on Mondays and Thursdays via the Worker cron and a deploy hook), because measurement values are text and can't be aggregated by the API.
 - No domain names in code: all paths are relative. Domains live only in `wrangler.toml`.
 - Keep every existing disclaimer text on the pages word-for-word.
 - Code style: plain, minimal ("caveman") vanilla JS ES modules. No framework, no bundler, no new runtime dependencies.
@@ -14,9 +14,9 @@ Proof-of-concept dashboard for the [Canadian iMicroSeq Data Portal](https://imic
 
 | Path | Purpose |
 |---|---|
-| `cf-worker/index.ts` | Worker: `POST /api/graphql` cached proxy, `/tiles/...` CARTO proxy, nightly cron that calls `DEPLOY_HOOK_URL`; all else static |
+| `cf-worker/index.ts` | Worker: `POST /api/graphql` cached proxy, `/tiles/...` CARTO proxy, cron (Mon, Thu) that calls `DEPLOY_HOOK_URL`; all else static |
 | `public/js/config.js` | Every tunable (fields, labels, colours, thresholds, API URLs) |
-| `public/js/rules.js` | Data rules shared by browser and nightly build |
+| `public/js/rules.js` | Data rules shared by browser and scheduled build |
 | `public/js/api.js` | `gql()` (proxy; also direct if the proxy fails or is slow), SQON helpers, `aliased()`/`aliasedMany()` multi-block queries, `fieldList()` |
 | `public/js/charts.js` | Vega-Lite config, panel loading/error states, data tables, URL state, footer |
 | `public/js/index.js`, `public/js/map.js` | At a Glance page |

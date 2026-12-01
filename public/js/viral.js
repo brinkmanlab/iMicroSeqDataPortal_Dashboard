@@ -1,7 +1,7 @@
 // Viral loads (RT-PCR): mean per date ± SEM, LOESS trend, optional PMMoV normalisation.
 // Data comes from the nightly build in public/data/viral/ (scripts/build-viral-loads.mjs).
 // Browser globals are only touched inside functions, so the pure helpers import fine in Node.
-import { SARS2, PMMOV, LOESS_SPAN, LOESS_SPAN_AREA, LOESS_SPAN_MIN, LOESS_SPAN_MAX, VIRAL_ASSAY } from './config.js';
+import { SARS2, PMMOV, LOESS_SPAN, LOESS_SPAN_AREA, LOESS_SPAN_MIN, LOESS_SPAN_MAX, VIRAL_ASSAY, ACTIVE_DAYS, HISTORIC_SUFFIX } from './config.js';
 import { meanSem, mergeStat, trimBrackets, viralOrganism, BLANK, blankName } from './rules.js';
 import { gql, and, or, isIn, dateRange } from './api.js';
 import {
@@ -175,18 +175,23 @@ export function day(v) {
 }
 
 // From and To as the viewer chose them, not trimmed to the data, so the x-axis only moves when they do.
-// Not chosen: the last 12 months up to the latest data point. empty: no data date in the window.
+// Not chosen, or no data between them (snapped): the last 12 months up to the latest data point.
 export function dateWindow(dates, from, to) {
-  let f = from ?? rangeStart(dates, 12);
-  let t = to ?? dates[dates.length - 1];
+  const start = rangeStart(dates, 12);
+  const last = dates[dates.length - 1];
+  let f = from ?? start;
+  let t = to ?? last;
   if (f > t) [f, t] = [t, f];
-  return { from: f, to: t, empty: !dates.some((d) => d >= f && d <= t) };
+  const snapped = dates.length > 0 && !dates.some((d) => d >= f && d <= t);
+  return snapped ? { from: start, to: last, snapped } : { from: f, to: t, snapped };
 }
 
 // Date box 'change' handler: empty box = back to the default; a half-typed year waits for the rest.
-export const onDateBox = (st, key, update) => (e) => {
+// settle: makes the dates on screen the viewer's own first (after a snap they differ).
+export const onDateBox = (st, key, update, settle) => (e) => {
   const v = day(e.target.value);
   if (!v && e.target.value) return;
+  settle();
   st[key] = v;
   update();
 };
@@ -205,16 +210,10 @@ export const presetButtons = () => `
       title="${m ? `The last ${m} months up to the latest data point` : 'Every date with data'}">${t}</button>`).join('')}
   </div>`;
 
-// Nothing between From and To: say where the data is, with a button that shows it. dates: sorted.
-export function rangeNote(el, win, dates, whose, show) {
-  el.hidden = !win.empty || !dates.length;
-  if (el.hidden) return el.replaceChildren();
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'retry-btn';
-  btn.textContent = 'Show those dates';
-  btn.onclick = show;
-  el.replaceChildren(`${whose} data from ${dayText(dates[0])} to ${dayText(dates[dates.length - 1])}. `, btn);
+// The chosen dates had no data, so the chart snapped to the latest: say where the data is. dates: sorted.
+export function rangeNote(el, win, dates, whose) {
+  el.hidden = !win.snapped;
+  el.textContent = el.hidden ? '' : `${whose} data from ${dayText(dates[0])} to ${dayText(dates[dates.length - 1])}.`;
 }
 
 export function pickOrganism(options, want) {
@@ -222,9 +221,13 @@ export function pickOrganism(options, want) {
   return DEFAULT_ORGANISMS.find((o) => options.includes(o)) ?? options[0];
 }
 
+// Site menus: name, plus "(historic)" if the site's latest data (index.json "last") is over ACTIVE_DAYS old.
+export const siteText = (text, last, now) =>
+  text + (last < new Date(now - ACTIVE_DAYS * DAY).toISOString().slice(0, 10) ? HISTORIC_SUFFIX : '');
+
 // Resolve wanted selections against index.json -> valid selections, dropdown options and the file to load.
 // "All" is offered only when there is more than one option (as before).
-export function resolve(idx, want) {
+export function resolve(idx, want, now = Date.now()) {
   const provs = idx.p.filter((p) => p.n !== 'Not Applicable'); // not a place: left out of the menu
   const prov = provs.find((p) => p.n === want.province) ?? provs[0];
   const one = (list, v) => (list.length === 1 ? list[0] : list.includes(v) ? v : ALL);
@@ -235,7 +238,10 @@ export function resolve(idx, want) {
 
   const siteNodes = (cityNode ? [cityNode] : prov.c).flatMap((c) => c.s.map((s) => ({ ...s, city: c.n })));
   const dupe = new Set(siteNodes.map((s) => s.n).filter((n, i, a) => a.indexOf(n) !== i));
-  const siteOpts = siteNodes.map((s) => ({ value: s.id, text: dupe.has(s.n) ? `${label(s.n)} (${label(s.city)})` : label(s.n) }));
+  const siteOpts = siteNodes.map((s) => ({
+    value: s.id,
+    text: siteText(dupe.has(s.n) ? `${label(s.n)} (${label(s.city)})` : label(s.n), s.last, now),
+  }));
   const siteNode = siteNodes.length === 1
     ? siteNodes[0]
     : siteNodes.find((s) => s.id === want.site) ?? siteNodes.find((s) => s.n === want.site);
@@ -492,7 +498,8 @@ export function initViral(rootEl) {
   let view = null;
   let seq = 0;
   let shownDates = []; // dates of the series on screen (for the presets)
-  let shown = null; // { from, to } on screen: kept when another choice changes
+  let shown = null; // { from, to } on screen: kept when another choice changes. Null after a snap: st still has the chosen dates
+  let snapped = null; // { from, to } on screen after a snap
   const linkKeys = portalKeys().catch((err) => { console.error(err); return null; }); // null: chart without links
   // Wanted selections (resolved against the index on every update) and options.
   const st = { province: null, city: null, site: null, organism: null, gene: null, unit: null, from: null, to: null, norm: false, log: false, span: null };
@@ -562,9 +569,10 @@ export function initViral(rootEl) {
     $('viral-date-range').classList.toggle('hidden', !dates.length);
     const win = dateWindow(dates, st.from, st.to);
     const { from, to } = win;
-    if (dates.length) shown = { from, to };
+    if (dates.length) shown = win.snapped ? null : { from, to };
+    snapped = win.snapped ? { from, to } : null;
     syncDates(dates, from, to);
-    rangeNote($('viral-range-note'), win, dates, 'This selection has', () => { st.from = dates[0]; st.to = null; update(); });
+    rangeNote($('viral-range-note'), win, dates, 'This selection has');
 
     const visible = series.filter((d) => d.date >= from && d.date <= to);
     const spanDefault = r.single ? LOESS_SPAN : LOESS_SPAN_AREA;
@@ -609,7 +617,7 @@ export function initViral(rootEl) {
     } else {
       const p = document.createElement('p');
       p.className = 'viral-empty';
-      p.textContent = dates.length ? `No data between ${dayText(from)} and ${dayText(to)}` : 'No data for selected filters';
+      p.textContent = 'No data for selected filters';
       chartEl.replaceChildren(p);
       sideNote(note, null);
     }
@@ -656,8 +664,9 @@ export function initViral(rootEl) {
         update();
       });
     }
-    $('viral-date-from-cal').addEventListener('change', onDateBox(st, 'from', update));
-    $('viral-date-to-cal').addEventListener('change', onDateBox(st, 'to', update));
+    const settle = () => { if (snapped) Object.assign(st, snapped); };
+    $('viral-date-from-cal').addEventListener('change', onDateBox(st, 'from', update, settle));
+    $('viral-date-to-cal').addEventListener('change', onDateBox(st, 'to', update, settle));
     rootEl.querySelectorAll('.viral-preset').forEach((b) => b.addEventListener('click', () => {
       // 12 months is the default (no dates in the URL); other presets become explicit dates.
       const months = PRESETS.find(([t]) => t === b.dataset.preset)[1];
