@@ -1,5 +1,5 @@
 // GraphQL access. Proxy first (edge-cached, compressed), portal API directly if that fails or is slow.
-import { API_PROXY, API_DIRECT, HEDGE_MS, DATE_FIELD, PORTAL_EXPLORER_URL } from './config.js';
+import { API_PROXY, API_DIRECT, HEDGE_MS, DATE_FIELD, PORTAL_EXPLORER_URL, TOP_LEVEL_FIELDS } from './config.js';
 
 const memo = new Map(); // same query twice in one page view -> one request
 
@@ -66,9 +66,14 @@ export function gql(query, variables = {}) {
 
 // ─── SQON helpers (filters must always be groups) ────────────────────────────
 
+// Field names: data.<field> in filters and data__<field> in aggregations, except TOP_LEVEL_FIELDS (bare name).
+const TOP = new Set(TOP_LEVEL_FIELDS);
+export const sqonField = (f) => (TOP.has(f) ? f : `data.${f}`);
+export const aggField = (f) => (TOP.has(f) ? f : `data__${f}`);
+
 // Nested 'and' groups are flattened, so portal explorer links show one plain list of filters.
 export const and = (...content) => ({ op: 'and', content: content.filter(Boolean).flatMap((c) => (c.op === 'and' ? c.content : [c])) });
-export const isIn = (field, values) => ({ op: 'in', content: { fieldName: `data.${field}`, value: values } });
+export const isIn = (field, values) => ({ op: 'in', content: { fieldName: sqonField(field), value: values } });
 export const not = (...content) => ({ op: 'not', content });
 export const or = (...content) => ({ op: 'or', content: content.filter(Boolean) });
 export const dateRange = (startMs, endMs) => and(
@@ -125,6 +130,11 @@ export async function aliasedMany(list, inner, size = 80) {
   for (let i = 0; i < list.length; i += size) parts.push(aliased(list.slice(i, i + size), inner));
   return Object.assign({}, ...(await Promise.all(parts)));
 }
+
+// Every stored value and its count, for each field, in one query (aggregation buckets).
+// Find samples (beta page) and the Worker send the same text, so they share the Worker's cache.
+export const bucketsQuery = (fields) =>
+  `{ analysis { aggregations { ${fields.map((f) => `${aggField(f)} { buckets(max: 5000) { key doc_count } }`).join(' ')} } } }`;
 
 // Every portal field: { field: { name, type: 'keyword' | 'long' | 'date' | ..., isArray } }.
 export function fieldList() {

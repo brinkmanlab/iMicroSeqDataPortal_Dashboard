@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   trimBrackets, isNull, parseCoord, viralOrganism, viralValue, addStat, mergeStat, meanSem, dayKey, monthKey, slug, valuePattern,
 } from '../public/js/rules.js';
-import { months, years, and, isIn, not, periodRange, portalUrl } from '../public/js/api.js';
+import { months, years, and, isIn, not, periodRange, portalUrl, sqonField, aggField } from '../public/js/api.js';
 import { linkTo } from '../public/js/charts.js';
 import { SARS2, PORTAL_EXPLORER_URL } from '../public/js/config.js';
 
@@ -95,4 +95,8 @@ test('SQON helpers and portal links', () => {
   assert.deepEqual(JSON.parse(decodeURIComponent(url.split('?filters=')[1])), and(a));
   assert.deepEqual(linkTo(null), { linkTip: '–' }); // no link: no "undefined" in the tooltip
   assert.equal(linkTo(and(a)).link, url);
+  // Top-level fields (TOP_LEVEL_FIELDS) keep their bare name.
+  assert.equal(isIn('organization', ['PHAC-NWMP']).content.fieldName, 'organization');
+  assert.deepEqual([sqonField('organism'), aggField('organism'), sqonField('organization'), aggField('organization')],
+    ['data.organism', 'data__organism', 'organization', 'organization']);
 });

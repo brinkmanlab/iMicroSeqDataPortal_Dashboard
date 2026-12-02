@@ -664,7 +664,8 @@ body {
   width: 5.5rem;
 }
 
-/* Beta page (public/js/beta.js): chosen sites, one chip each with its line colour */
+/* Beta page (public/js/beta.js): chosen sites, one chip each with its line colour.
+   Find samples (public/js/ask.js), higher on the same page, uses the same chips for its filters. */
 .beta-chips {
   display: flex;
   flex-wrap: wrap;
@@ -707,6 +708,162 @@ body {
 .beta-chip-remove:focus-visible {
   outline: 2px solid #4a63e7;
   outline-offset: 1px;
+}
+
+/* Beta page, Find samples (public/beta.html, public/js/ask.js): question box, example and suggestion pills, results */
+.ask-panel {
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.ask-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+.ask-row {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.ask-input {
+  flex: 1 1 320px;
+  font: inherit;
+  padding: 0.75rem 1rem;
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+}
+.ask-row .primary-cta:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.ask-input:focus-visible {
+  outline: 2px solid #4a63e7;
+  outline-offset: 1px;
+}
+.ask-pill {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.3rem 0.8rem;
+  color: #1f2933;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.ask-pill:hover {
+  border-color: #4a63e7;
+  color: #4a63e7;
+}
+.ask-pill:focus-visible {
+  outline: 2px solid #4a63e7;
+  outline-offset: 1px;
+}
+/* Section headers ("Try an example", "Filters", "Suggested filters"): small caps label between two hairlines */
+.ask-filters {
+  width: 100%;
+}
+.ask-section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #4a63e7;
+}
+.ask-section-title::before,
+.ask-section-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #dbe1f4;
+}
+.ask-suggest {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1rem 1.25rem 1.1rem;
+  background: #f7f8fd;
+  border: 1px solid #e1e4ee;
+  border-radius: 12px;
+}
+.ask-result:empty,
+.ask-turnstile:empty {
+  display: none;
+}
+.ask-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+.ask-message,
+.ask-note,
+.ask-miss p {
+  margin: 0;
+  color: #4b5563;
+  font-size: 0.95rem;
+}
+.ask-miss {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.ask-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+.ask-total {
+  margin: 0;
+  font-weight: 600;
+}
+/* Download: a small link under the portal button (a button underneath: it starts a download, not a page) */
+.ask-download {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #6b7280;
+}
+.ask-link {
+  font: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #4a63e7;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.ask-link:hover {
+  color: #2f45c4;
+}
+.ask-link:focus-visible {
+  outline: 2px solid #4a63e7;
+  outline-offset: 2px;
+}
+.ask-link:disabled {
+  color: #9ca3af;
+  cursor: wait;
+}
+.ask-download:empty {
+  display: none;
+}
+/* Unsuccessful results (no samples, rejected question, errors, words not found): red. Last, so it wins. */
+.ask-error {
+  color: #b42318;
+}
+.ask-notice {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #9ca3af;
 }
 
 @media (max-width: 640px) {
