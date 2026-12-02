@@ -4,7 +4,7 @@ import {
   loess, withTrend, parseSpan, siteSeries, statSeries, hasRatio, rangeStart, pickOrganism, resolve, viralSpec, label, dateFilter,
   day, dateWindow, dayText,
 } from '../public/js/viral.js';
-import { parseRecord, makeQa, makeStore, addRecord, buildOutput, uniqueId, round } from '../scripts/build-viral-loads.mjs';
+import { parseRecord, makeQa, makeStore, addRecord, buildOutput, uniqueId, round, reason } from '../scripts/build-viral-loads.mjs';
 import { meanSem } from '../public/js/rules.js';
 import { SARS2, PMMOV } from '../public/js/config.js';
 import { toCsv } from '../public/js/charts.js';
@@ -435,4 +435,15 @@ test('withTrend uses the given span', () => {
   const wide = withTrend(rows, rows, 1).map((r) => r.valueSmooth);
   assert.deepEqual(withTrend(rows).map((r) => r.valueSmooth), withTrend(rows, rows, 0.2).map((r) => r.valueSmooth));
   assert.notDeepEqual(narrow, wide);
+});
+
+test('reason: the network cause behind "fetch failed", as the build log shows it', () => {
+  const fetchFailed = (cause) => Object.assign(new TypeError('fetch failed'), { cause });
+  const connect = Object.assign(new Error('Connect Timeout Error (attempted address: example.org:443, timeout: 10000ms)'), { code: 'UND_ERR_CONNECT_TIMEOUT' });
+  assert.equal(reason(fetchFailed(connect)), 'fetch failed: UND_ERR_CONNECT_TIMEOUT Connect Timeout Error (attempted address: example.org:443, timeout: 10000ms)');
+  assert.equal(reason(fetchFailed(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }))), 'fetch failed: ECONNRESET read ECONNRESET');
+  const both = Object.assign(new AggregateError([{ code: 'ETIMEDOUT' }, { code: 'ENETUNREACH' }], ''), { code: 'ETIMEDOUT' });
+  assert.equal(reason(fetchFailed(both)), 'fetch failed: ETIMEDOUT, ENETUNREACH');
+  assert.equal(reason(new DOMException('The operation was aborted due to timeout', 'TimeoutError')), 'The operation was aborted due to timeout');
+  assert.equal(reason(new Error('HTTP 502')), 'HTTP 502');
 });

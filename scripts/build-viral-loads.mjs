@@ -262,6 +262,15 @@ export function buildOutput(store, meta) {
 
 // ─── Fetching ────────────────────────────────────────────────────────────────
 
+// Why a request failed. Node's fetch says only "fetch failed"; the network reason is in err.cause, e.g.
+// "UND_ERR_CONNECT_TIMEOUT Connect Timeout Error (attempted address: …:443, timeout: 10000ms)" or "ECONNRESET".
+export function reason(err) {
+  const c = err?.cause;
+  const codes = c ? [...new Set([c.code, ...(c.errors ?? []).map((e) => e.code)].filter(Boolean))] : [];
+  const detail = [codes.join(', '), c?.message].filter(Boolean).join(' ');
+  return detail ? `${err.message}: ${detail}` : String(err?.message ?? err);
+}
+
 async function gql(query, variables) {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -278,7 +287,7 @@ async function gql(query, variables) {
     } catch (err) {
       if (attempt >= TRIES) throw err;
       const wait = 2000 * 2 ** (attempt - 1);
-      console.warn(`  request failed (${err.message}); retry ${attempt}/${TRIES - 1} in ${wait / 1000}s`);
+      console.warn(`  request failed (${reason(err)}); retry ${attempt}/${TRIES - 1} in ${wait / 1000}s`);
       await new Promise((r) => setTimeout(r, wait));
     }
   }
