@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   loess, withTrend, parseSpan, siteSeries, statSeries, hasRatio, rangeStart, pickOrganism, resolve, viralSpec, label, dateFilter,
-  day, dateWindow, dayText,
+  day, dateWindow, dayText, compareHref, compareDefaults,
 } from '../public/js/viral.js';
 import { parseRecord, makeQa, makeStore, addRecord, buildOutput, uniqueId, round, reason } from '../scripts/build-viral-loads.mjs';
 import { meanSem } from '../public/js/rules.js';
 import { SARS2, PMMOV } from '../public/js/config.js';
-import { toCsv } from '../public/js/charts.js';
+import { toCsv, formatTooltip, LINK_LINE } from '../public/js/charts.js';
 
 // ─── Old implementation (git show 3bf8ef1:public/app.js), copied verbatim minus logging ──
 const OLD_SPAN = 0.2;
@@ -399,11 +399,27 @@ test('dateWindow: default last 12 months of data; chosen dates kept, not trimmed
   assert.equal(dayText('2024-06-05'), 'Jun 5, 2024');
 });
 
+test('compareHref: Compare sites link keeps organism, gene, chosen dates; the site on screen first, then the usual sites', () => {
+  const idx = { p: [
+    { n: 'Alberta', c: [{ n: 'Edmonton', s: [{ id: 'eg', n: 'Edmonton Goldbar' }, { id: 'x', n: 'X' }] }] },
+    { n: 'British Columbia', c: [{ n: 'Vancouver', s: [{ id: 'vi', n: 'Vancouver Iona Island' }] }] },
+    { n: 'Not Applicable', c: [{ n: '', s: [{ id: 'mn', n: 'Montreal North' }] }] }, // never offered
+  ] };
+  const sites = (href) => new URLSearchParams(href.split('?')[1]).get('sites');
+  assert.deepEqual(compareDefaults(idx.p.flatMap((p) => p.c.flatMap((c) => c.s))), ['vi', 'eg', 'mn']); // COMPARE_SITES order
+  assert.equal(sites(compareHref(idx, { organism: 'Flu A', gene: 'All', site: 'x' }, {})), 'x,vi,eg');
+  assert.equal(sites(compareHref(idx, { organism: 'Flu A', gene: 'All', site: 'eg' }, {})), 'eg,vi'); // not twice
+  assert.equal(compareHref(idx, { organism: 'Flu A', gene: 'N1', site: 'All' }, { from: '2024-01-01', to: '2024-06-01' }),
+    'compare.html?organism=Flu+A&gene=N1&from=2024-01-01&to=2024-06-01');
+});
+
 test('viralSpec: linear and symlog', () => {
   const rows = withTrend([{ date: '2024-01-01', value: 0, sem: 0, n: 1, errorLow: 0, errorHigh: 0 },
     { date: '2024-01-02', value: 0.5, sem: 0.1, n: 2, errorLow: 0.4, errorHigh: 0.6 }]);
   const lin = viralSpec(rows, { unit: 'u', yTitle: 'u', single: false });
   assert.equal(lin.layer.length, 4);
+  assert.equal(lin.height, 560);
+  assert.equal(viralSpec(rows, { unit: 'u', yTitle: 'u', height: 'container' }).height, 'container');
   assert.equal(lin.layer[0].encoding.x.scale, undefined);
   const fixed = viralSpec(rows, { unit: 'u', yTitle: 'u', from: '2023-12-01', to: '2024-02-01' });
   for (const l of fixed.layer) assert.deepEqual(l.encoding.x.scale.domain, [Date.UTC(2023, 11, 1), Date.UTC(2024, 1, 1)]);
@@ -412,6 +428,14 @@ test('viralSpec: linear and symlog', () => {
   assert.deepEqual(log.layer[1].encoding.y.scale, { type: 'symlog', constant: 0.5, nice: true });
   assert.equal(log.layer[2].mark.color, '#878e9b');
   assert.deepEqual(log.layer[2].encoding.strokeDash.scale.range, [[1, 0]]);
+});
+
+test('formatTooltip: untitled line centred across the table, left out without a link', () => {
+  const html = (v) => String(v).replace(/</g, '&lt;');
+  assert.equal(formatTooltip({ Date: 'Jan 1', [LINK_LINE.title]: 'Click ↗' }, html),
+    '<table><tr><td class="key">Date</td><td class="value">Jan 1</td></tr><tr><td class="tip-line" colspan="2">Click ↗</td></tr></table>');
+  assert.equal(formatTooltip({ '<b>': 1, [LINK_LINE.title]: '–', Skip: undefined }, html), '<table><tr><td class="key">&lt;b></td><td class="value">1</td></tr></table>');
+  assert.equal(formatTooltip('plain', html), 'plain');
 });
 
 test('toCsv quotes commas and quotes, and defuses formula-like text', () => {

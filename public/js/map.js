@@ -81,7 +81,7 @@ export async function drawMap(el, sites) {
     const marker = L.circleMarker([p.lat, p.lon], {
       radius: 3.2 + 9.6 * Math.sqrt(p.count / max),
       fillColor: p.active ? ACTIVE_COLOR : HISTORICAL_COLOR,
-      fillOpacity: p.active ? 0.85 : 0.75,
+      fillOpacity: p.active ? 0.9 : 0.7,
       color: '#ffffff', // surface ring so overlapping markers stay distinct
       weight: 1.5,
     }).addTo(map);

@@ -32,7 +32,7 @@ export async function embed(el, spec) {
   el.vegaView?.finalize(); // the chart being replaced
   let res;
   try {
-    res = await window.vegaEmbed(el, { $schema: SCHEMA, config: VEGA_CONFIG, ...spec }, { actions: false });
+    res = await window.vegaEmbed(el, { $schema: SCHEMA, config: VEGA_CONFIG, ...spec }, { actions: false, tooltip: { formatTooltip } });
   } finally {
     el.style.minHeight = '';
   }
@@ -64,14 +64,29 @@ if (typeof document !== 'undefined') { // not in Node (tests import this file)
   new MutationObserver(() => tipOnScreen(tipEl)).observe(tipEl, { attributes: true, attributeFilter: ['style', 'class'] });
 }
 
+// Tooltip HTML: vega-tooltip's table of "title  value" lines, except that a line titled LINE (LINK_LINE)
+// spans the table, centred, and is left out when there is no link.
+// LINE is a zero-width space: Vega-Lite swaps an empty title for the field name.
+const LINE = '\u200b';
+export function formatTooltip(value, valueToHtml) {
+  if (value == null || typeof value !== 'object' || Array.isArray(value)) return valueToHtml(value);
+  const rows = Object.entries(value).filter(([k, v]) => v !== undefined && !(k === LINE && v === NO_LINK));
+  return `<table>${rows.map(([k, v]) => (k === LINE
+    ? `<tr><td class="tip-line" colspan="2">${valueToHtml(v)}</td></tr>`
+    : `<tr><td class="key">${valueToHtml(k)}</td><td class="value">${valueToHtml(v)}</td></tr>`)).join('')}</table>`;
+}
+
 // ─── Links to the portal explorer ────────────────────────────────────────────
 
 // A chart row with `...linkTo(sqon)` links to those records in the portal explorer: clicking its mark
 // opens them in a new tab. Add LINK_TIP to the tooltip, and LINK_COL to the data table.
 // Charts that aggregate (sum) also need `detail: { field: 'link' }` so the link survives the aggregation.
 // No sqon: no link, and the tooltip shows "–" (a missing field would read "undefined").
-export const linkTo = (sqon, tip = 'Click to browse these samples ↗') => (sqon ? { link: portalUrl(sqon), linkTip: tip } : { linkTip: '–' });
+const NO_LINK = '–';
+export const linkTo = (sqon, tip = 'Click to browse these samples ↗') => (sqon ? { link: portalUrl(sqon), linkTip: tip } : { linkTip: NO_LINK });
 export const LINK_TIP = { field: 'linkTip', title: 'Data portal' };
+// The same line without the "Data portal" title: centred under the other lines (formatTooltip). Viral loads.
+export const LINK_LINE = { field: 'linkTip', title: LINE };
 export const LINK_COL = { key: 'link', label: 'Data portal', link: true };
 
 // Touch screens: a tap ends with "pointer left", which hides Vega's tooltip straight away, and scrolling

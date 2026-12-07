@@ -25,7 +25,7 @@ export const TOP_LEVEL_FIELDS = ['organization'];
 
 // A site is "active" if it has a sample collected within this many days.
 export const ACTIVE_DAYS = 365;
-// Site menus (viral loads, and Add a site on the beta page): added to sites with no RT-PCR viral load data within ACTIVE_DAYS.
+// Site menus (viral loads, and Add a site on Compare sites): added to sites with no RT-PCR viral load data within ACTIVE_DAYS.
 export const HISTORIC_SUFFIX = ' (historic)';
 
 // Explorer: fields offered on the X axis / Segment By dropdowns.
@@ -138,23 +138,27 @@ export const LOESS_SPAN = 0.2; // default for one site; viewers can change it on
 export const LOESS_SPAN_AREA = 0.1; // default when several sites are combined (city or site "All")
 export const LOESS_SPAN_MIN = 0.05;
 export const LOESS_SPAN_MAX = 1;
-// Beta page (beta.html), "Compare sites": sites shown first, by site name. Names not in the data are skipped.
-export const BETA_COMPARE_SITES = ['Vancouver Iona Island', 'Edmonton Goldbar', 'Winnipeg North End', 'Toronto Ashbridges Bay', 'Montreal North'];
+// Compare sites (compare.html): sites shown first, by site name. Names not in the data are skipped.
+// The viral loads "Compare" link puts the site on screen first, then these.
+// Most sites on one chart. Past the 8 PALETTE colours, sites reuse them with dashed lines.
+export const COMPARE_MAX_SITES = 15;
+export const COMPARE_SITES = ['Vancouver Iona Island', 'Edmonton Goldbar', 'Winnipeg North End', 'Toronto Ashbridges Bay', 'Montreal North'];
 
 // Chart colours, in order of use. Checked for colour-blind separation; if you
 // change them, keep at most 8 and re-check (see docs/ARCHITECTURE.md, "Charts").
 export const PALETTE = ['#4A63E7', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
 export const OTHER_COLOR = '#B8BEC9';
 
-// Map markers: active sites in brand blue, historical in a lighter shade of it.
+// Map markers: active sites in brand blue, historical in gray (they differ in colour and in lightness,
+// so they stay apart for colour-blind viewers too). The Sites hero card's "active" dot uses ACTIVE_COLOR.
 export const ACTIVE_COLOR = '#4A63E7';
-export const HISTORICAL_COLOR = '#A9B7F4';
+export const HISTORICAL_COLOR = '#80868B';
 // Map: sites with fewer samples than this get no "Visualize this site's viral load" link.
 export const MAP_VIRAL_MIN_SAMPLES = 10;
 // Map: every site also links to its records in the portal explorer (?filters=<SQON>).
 export const PORTAL_EXPLORER_URL = 'https://imicroseq-dataportal.ca/explorer/environmental';
 
-// ─── Find samples (beta page, above Compare sites; public/js/ask.js) ────────
+// ─── Find samples (beta page; public/js/ask.js) ─────────────────────────────
 // A question becomes portal filters: the Worker (POST /api/ask) asks Claude, the page matches the words to
 // stored values and links to the portal explorer. See docs/ARCHITECTURE.md, "Find samples".
 export const ASK_API = '/api/ask';

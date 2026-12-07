@@ -9,7 +9,8 @@
     <script src="https://cdn.jsdelivr.net/npm/vega@6.2.0/build/vega.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/vega-lite@6.4.2/build/vega-lite.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/vega-embed@7.1.0/build/vega-embed.min.js"></script>
-    <script type="module" src="js/beta.js"></script>
+    <!-- Compare sites moved to its own page: old links with its choices (?sites=, #compare) go there -->
+    <script>if (/[?&]sites=/.test(location.search) || location.hash === '#compare') location.replace(`compare.html${location.search}`);</script>
     <script type="module" src="js/ask.js"></script>
   </head>
   <body>
@@ -59,11 +60,6 @@
           <div id="ask-result" class="ask-result" aria-live="polite"></div>
           <p class="ask-notice">Your question may be sent to Anthropic's Claude API to build the filter, and will be kept in this site's logs for up to 7 days.</p>
         </div>
-      </section>
-
-      <!-- Compare sites (markup owned by public/js/beta.js) -->
-      <section class="viral-load-panel" id="compare">
-        <div id="compare-root"></div>
       </section>
     </main>
 

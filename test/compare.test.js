@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { siteList, bestUnit, scaleToPeak, compareSpec } from '../public/js/beta.js';
+import { siteList, bestUnit, scaleToPeak, compareSpec, dashed } from '../public/js/compare.js';
 import { withTrend } from '../public/js/viral.js';
 import { BLANK } from '../public/js/rules.js';
 
@@ -76,6 +76,18 @@ test('scaleToPeak: raw keeps values, empty window and all-zero trend give no row
   // Windowed fit (full = false) only sees the window.
   const w = scaleToPeak(days([100, 1, 2, 3, 2, 1]), { from: '2024-01-02', to: '2024-01-06', full: false, span: 1 });
   assert.ok(w.peak < 10);
+});
+
+test('compareSpec: 15 sites, past the palette the colours repeat with dashed lines; height', () => {
+  const sites = Array.from({ length: 15 }, (_, i) => `S${i}`);
+  const rows = sites.map((site) => ({ site, unit: 'u', date: '2024-01-01', mean: 1, n: 1, trendRaw: 1, value: 1, trend: 1 }));
+  const spec = compareSpec(rows, { sites, yTitle: '%', height: 'container' });
+  assert.equal(spec.height, 'container');
+  assert.equal(compareSpec(rows, { sites, yTitle: '%' }).height, 520);
+  const line = spec.layer[0].encoding;
+  assert.equal(line.color.scale.range[8], line.color.scale.range[0]);
+  assert.deepEqual(line.strokeDash.scale.range.slice(7, 9), [[1, 0], [6, 4]]);
+  assert.deepEqual([dashed(7), dashed(8)], [false, true]);
 });
 
 test('compareSpec: empty text, legend highlight, colours in chosen order, symlog', () => {

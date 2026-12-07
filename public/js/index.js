@@ -2,7 +2,7 @@
 // chart; the monthly-by-organism chart adds one more when it scrolls into view.
 import { gql, aliasedMany, and, isIn, dateRange, periodRange, months } from './api.js';
 import { trimBrackets, isNull, parseCoord, monthKey } from './rules.js';
-import { DATE_FIELD, ACTIVE_DAYS, PALETTE } from './config.js';
+import { DATE_FIELD, ACTIVE_DAYS, ACTIVE_COLOR, PALETTE } from './config.js';
 import { embed, panel, whenVisible, dataTable, colorScale, setFooter, slowNote, linkTo, LINK_TIP, LINK_COL, SPINNER } from './charts.js';
 import { drawMap } from './map.js';
 
@@ -87,7 +87,9 @@ const HERO_IDS = ['hero-samples', 'hero-sites', 'hero-recent', 'hero-organisms',
 
 async function hero() {
   const err = document.getElementById('hero-error');
+  const active = document.getElementById('hero-active');
   for (const id of HERO_IDS) document.getElementById(id).innerHTML = SPINNER; // again on retry
+  active.hidden = true;
   const done = slowNote(document.getElementById('hero'));
   try {
     const d = await loadIndex();
@@ -95,6 +97,10 @@ async function hero() {
     const set = (id, v) => animateCount(document.getElementById(id), v);
     set('hero-samples', d.total);
     set('hero-sites', d.sites.length);
+    // Sites card, second line: how many are active. The dot is the map's active marker colour.
+    active.innerHTML = `<i style="background:${ACTIVE_COLOR}"></i><strong></strong> Active in the Last ${Math.round(ACTIVE_DAYS / 30.4)} Months`;
+    animateCount(active.querySelector('strong'), d.sites.filter((s) => s.active).length);
+    active.hidden = false;
     set('hero-recent', d.recent);
     set('hero-organisms', d.organisms);
     set('hero-sources', d.sources);

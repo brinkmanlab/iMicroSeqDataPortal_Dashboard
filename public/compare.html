@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Compare Sites – iMicroSeq</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/vega@6.2.0/build/vega.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-lite@6.4.2/build/vega-lite.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-embed@7.1.0/build/vega-embed.min.js"></script>
+    <script type="module" src="js/compare.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-logo-area">
+        <div class="header-logo-panel">
+          <a href="https://imicroseq-dataportal.ca/"><img src="img/imicroseq-logo.png" alt="iMicroSeq Data Portal" class="header-logo-img" /></a>
+        </div>
+      </div>
+      <nav class="header-nav" aria-label="Main">
+        <span class="header-poc-notice">This dashboard is for proof-of-concept demonstration purposes only.</span>
+        <a href="./" class="header-link">At a Glance</a>
+        <a href="dashboard.html" class="header-link">Interactive Dashboard</a>
+        <a href="https://portal-ui.imicroseq-dataportal.ca/explorer/environmental" class="header-link">Data Portal ↗</a>
+      </nav>
+    </header>
+
+    <main class="page">
+      <header class="page-title">
+        <h1 class="page-title-text">Compare Sites</h1>
+        <p class="page-title-subtext">Best viewed in landscape mode.</p>
+        <p class="page-title-subtext"><a href="dashboard.html#viral">← Back to viral loads</a></p>
+      </header>
+
+      <!-- Compare sites (markup owned by public/js/compare.js) -->
+      <section class="viral-load-panel" id="compare">
+        <div id="compare-root"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>Data: <a href="https://imicroseq-dataportal.ca/">Canadian iMicroSeq Data Portal</a>.</p>
+      <p>
+        Data is fetched live for all except for the viral load graph, however it is cached by up to 1 hour<span id="footer-fetched"></span>.
+        Viral loads data refreshed every Monday and Thursday, current data is from <span id="footer-viral-asof"><span class="spinner spinner-small" role="status" aria-label="Loading"></span></span>.
+      </p>
+      <p><a id="footer-help" href="#">How to use this dashboard</a> · <a id="footer-source" href="#">Source code on GitHub</a></p>
+    </footer>
+  </body>
+</html>

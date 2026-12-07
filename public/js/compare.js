@@ -1,17 +1,18 @@
-// Beta page (beta.html): charts not ready for the public. Hidden, not protected: no page links to it (open /beta).
-// Compare sites: each site's viral load LOESS trend divided by that site's own peak in the date range, so sites
+// Compare sites page (compare.html, /compare; linked from the dashboard's viral loads): each site's viral load LOESS trend divided by that site's own peak in the date range, so sites
 // with different units, labs and levels share one y axis (% of site peak).
 // Data: the scheduled build's site files in data/viral/ (scripts/build-viral-loads.mjs); nothing extra is built.
 // Browser globals are only touched inside functions and in the last lines, so the pure helpers import fine in Node.
-import { PALETTE, LOESS_SPAN, LOESS_SPAN_MIN, LOESS_SPAN_MAX, BETA_COMPARE_SITES } from './config.js';
+import { PALETTE, LOESS_SPAN, LOESS_SPAN_MIN, LOESS_SPAN_MAX, COMPARE_MAX_SITES } from './config.js';
 import { BLANK } from './rules.js';
 import {
   BASE, ALL, PRESETS, toggle, fillSelect, getJSON, siteSeries, withTrend, parseSpan, rangeStart, pickOrganism, label, siteText,
-  day, dateWindow, xScale, presetButtons, rangeNote, onDateBox,
+  day, dateWindow, xScale, presetButtons, rangeNote, onDateBox, compareDefaults,
 } from './viral.js';
 import { embed, colorScale, panel, failed, dataTable, getParam, setParams } from './charts.js';
 
-const MAX_SITES = PALETTE.length; // one colour each
+const MAX_SITES = COMPARE_MAX_SITES;
+// Sites past the palette reuse its colours with dashed lines: each line differs in colour or dash.
+export const dashed = (i) => i >= PALETTE.length;
 const byName = (a, b) => (a === BLANK) - (b === BLANK) || a.localeCompare(b);
 const sig = (v) => (Number.isFinite(v) ? String(Number(v.toPrecision(4))) : '');
 
@@ -72,7 +73,8 @@ export function scaleToPeak(series, { from, to, span = LOESS_SPAN, full = true, 
 
 // rows: { site, unit, date, mean, n, trendRaw, value, trend }. sites: labels in the order chosen (keeps colours).
 // Click a legend entry to highlight that site; hover shows the nearest point of any line.
-export function compareSpec(rows, { sites, yTitle, log, points, raw, narrow, from, to, empty = 'No data for selected filters' }) {
+// height: pixels, or 'container' (the chart element's CSS height, kept on window resize).
+export function compareSpec(rows, { sites, yTitle, log, points, raw, narrow, from, to, empty = 'No data for selected filters', height = 520 }) {
   if (!rows.length) {
     return {
       description: 'Viral load trends by site',
@@ -87,10 +89,13 @@ export function compareSpec(rows, { sites, yTitle, log, points, raw, narrow, fro
     : { nice: true, zero: true, domainMin: 0 };
   const x = { field: 'date', type: 'temporal', timeUnit: 'utcyearmonthdate', ...xScale(from, to), axis: { title: 'Date', labelOverlap: true, format: '%b %d, %Y' } };
   const y = (field) => ({ field, type: 'quantitative', scale, axis: { title: yTitle } });
-  const color = {
-    field: 'site', type: 'nominal', scale: colorScale(sites),
-    legend: { title: 'Site (click to highlight)', orient: narrow ? 'bottom' : 'right', labelLimit: 240, columns: narrow ? 1 : undefined },
+  // Same legend on colour and dash, so Vega-Lite draws one legend with a line sample per site.
+  const legend = {
+    title: 'Site (click to highlight)', orient: narrow ? 'bottom' : 'right', labelLimit: 240, columns: narrow ? 1 : undefined,
+    symbolType: 'stroke', symbolStrokeWidth: 2.5, symbolSize: 300,
   };
+  const color = { field: 'site', type: 'nominal', scale: colorScale(sites), legend };
+  const dash = { field: 'site', type: 'nominal', scale: { domain: sites, range: sites.map((_, i) => (dashed(i) ? [6, 4] : [1, 0])) }, legend };
   const picked = (on, off) => ({ condition: { param: 'pick', value: on }, value: off });
   const tooltip = [
     { field: 'site', type: 'nominal', title: 'Site' },
@@ -104,7 +109,7 @@ export function compareSpec(rows, { sites, yTitle, log, points, raw, narrow, fro
   return {
     description: raw ? 'Viral load trends by site' : 'Viral load trends by site, each as a percentage of its own peak',
     width: 'container',
-    height: 520,
+    height,
     autosize: { type: 'fit', contains: 'padding' },
     data: { values: rows },
     layer: [
@@ -113,7 +118,7 @@ export function compareSpec(rows, { sites, yTitle, log, points, raw, narrow, fro
         // Monotone curve through the fitted values, as on the dashboard: smooth, never overshoots them.
         mark: { type: 'line', interpolate: 'monotone', strokeWidth: 2.5 },
         params: [{ name: 'pick', select: { type: 'point', fields: ['site'] }, bind: 'legend' }],
-        encoding: { x, y: y('trend'), color, opacity: picked(1, 0.12) },
+        encoding: { x, y: y('trend'), color, strokeDash: dash, opacity: picked(1, 0.12) },
       },
       {
         mark: { type: 'point', filled: true, size: 80 },
@@ -139,48 +144,54 @@ function markup() {
     <p class="explore-subtitle">Viral load trends (RT-PCR) at up to ${MAX_SITES} sites on one chart, each shown as a percentage of its own peak.</p>
     <p class="explore-subtitle">Proof of concept demonstration purposes only. Not for scientific interpretation.</p>
   </header>
-  <div class="viral-load-content">
-    <div class="viral-load-filters">
-      <div class="viral-filter-row">
-        ${select('beta-organism', 'Organism')}${select('beta-gene', 'Gene Target')}${select('beta-add', 'Add a site')}
+  <div class="viral-load-content viral-split compare-split">
+    <!-- Wide screens: the choices are a column beside the chart (styles.css, .viral-split) -->
+    <div class="viral-controls">
+      <div class="viral-load-filters">
+        <div class="viral-filter-row">
+          ${select('compare-organism', 'Organism')}${select('compare-gene', 'Gene Target')}${select('compare-add', 'Add a site')}
+        </div>
       </div>
-      <div class="beta-chips" id="beta-chips" role="list" aria-label="Sites compared"></div>
+      <div class="viral-date-range-wrap" id="compare-date-range">
+        <div class="viral-date-calendar-row" role="group" aria-label="Choose dates on the calendar">
+          <label class="viral-date-cal-field"><span class="viral-date-cal-label">From</span>
+            <input type="date" id="compare-from" class="viral-date-cal-input" /></label>
+          <label class="viral-date-cal-field"><span class="viral-date-cal-label">To</span>
+            <input type="date" id="compare-to" class="viral-date-cal-input" /></label>
+          ${presetButtons()}
+        </div>
+        <p class="viral-range-note" id="compare-range-note" role="status" hidden></p>
+        <div class="viral-chart-toggles">
+          ${toggle('compare-scale', '% of each site\'s peak', true)}
+          ${toggle('compare-points', 'Show data points', false)}
+          ${toggle('compare-full', 'Full-series LOESS', true)}
+          ${toggle('compare-log', 'Log scale', false)}
+          <label class="viral-span-field"><span>LOESS span</span>
+            <input type="number" id="compare-span" class="viral-date-cal-input viral-span-input"
+              min="${LOESS_SPAN_MIN}" max="${LOESS_SPAN_MAX}" step="0.05" value="${LOESS_SPAN}" /></label>
+        </div>
+      </div>
     </div>
-    <div class="viral-date-range-wrap" id="beta-date-range">
-      <div class="viral-date-calendar-row" role="group" aria-label="Choose dates on the calendar">
-        <label class="viral-date-cal-field"><span class="viral-date-cal-label">From</span>
-          <input type="date" id="beta-from" class="viral-date-cal-input" /></label>
-        <label class="viral-date-cal-field"><span class="viral-date-cal-label">To</span>
-          <input type="date" id="beta-to" class="viral-date-cal-input" /></label>
-        ${presetButtons()}
-      </div>
-      <p class="viral-range-note" id="beta-range-note" role="status" hidden></p>
-      <div class="viral-chart-toggles">
-        ${toggle('beta-scale', '% of each site\'s peak', true)}
-        ${toggle('beta-points', 'Show data points', false)}
-        ${toggle('beta-full', 'Full-series LOESS', true)}
-        ${toggle('beta-log', 'Log scale', false)}
-        <label class="viral-span-field"><span>LOESS span</span>
-          <input type="number" id="beta-span" class="viral-date-cal-input viral-span-input"
-            min="${LOESS_SPAN_MIN}" max="${LOESS_SPAN_MAX}" step="0.05" value="${LOESS_SPAN}" /></label>
-      </div>
+    <div class="viral-chart-wrap">
+      <!-- Sites on top of the chart: they wrap, and scroll past three rows on wide screens (styles.css) -->
+      <div class="beta-chips compare-chips" id="compare-chips" role="list" aria-label="Sites compared"></div>
+      <p class="viral-notice" id="compare-notice" role="status" hidden></p>
+      <div id="compare-chart" class="viral-load-chart"></div>
     </div>
-    <p class="viral-notice" id="beta-notice" role="status" hidden></p>
-    <div id="beta-chart" class="viral-load-chart"></div>
     <p class="explore-subtitle viral-load-smoothing-note">
-      Each line is one site's LOESS trend (polynomial degree 2, span <span id="beta-span-shown">${LOESS_SPAN}</span>), divided by that site's highest trend value between From and To, so 100% is each site's own peak.
+      Each line is one site's LOESS trend (polynomial degree 2, span <span id="compare-span-shown">${LOESS_SPAN}</span>), divided by that site's highest trend value between From and To, so 100% is each site's own peak.
       Lines compare timing and shape, not size: 100% at one site can be less virus than 20% at another.<br>
       Scaling removes the measurement unit (each site uses its unit with the most dates), but not differences in lab methods, gene targets or sampling between sites.
       Log scale shows fold change. Click a site in the legend to highlight it.
     </p>
-    <div id="beta-table"></div>
+    <div id="compare-table"></div>
   </div>`;
 }
 
 // "Add a site" menu: sites with data for the organism and not yet chosen, grouped by province.
 function fillAdd(el, sites, chosen, organism) {
   const full = chosen.length >= MAX_SITES;
-  el.replaceChildren(new Option(full ? `${MAX_SITES} sites (the most)` : 'Choose…', ''));
+  el.replaceChildren(new Option(full ? 'Max number of sites reached' : 'Choose…', ''));
   el.disabled = full;
   const groups = new Map();
   for (const s of sites) {
@@ -199,7 +210,7 @@ function fillAdd(el, sites, chosen, organism) {
 function compareSites(rootEl) {
   rootEl.innerHTML = markup();
   const $ = (id) => rootEl.querySelector(`#${id}`);
-  const chartEl = $('beta-chart');
+  const chartEl = $('compare-chart');
   const files = new Map(); // site id -> Promise<json>
   let idx = null;
   let sites = []; // siteList(idx), by province then label
@@ -228,19 +239,19 @@ function compareSites(rootEl) {
   };
 
   function notice(text) {
-    const el = $('beta-notice');
+    const el = $('compare-notice');
     el.hidden = !text;
     el.textContent = text || '';
   }
 
   function chips(chosen, colors) {
-    $('beta-chips').replaceChildren(...chosen.map((s, i) => {
+    $('compare-chips').replaceChildren(...chosen.map((s, i) => {
       const chip = document.createElement('span');
       chip.className = 'beta-chip';
       chip.setAttribute('role', 'listitem');
       const dot = document.createElement('span');
       dot.className = 'beta-chip-dot';
-      dot.style.background = colors[i];
+      dot.style.borderTop = `3px ${dashed(i) ? 'dashed' : 'solid'} ${colors[i]}`;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'beta-chip-remove';
@@ -261,16 +272,16 @@ function compareSites(rootEl) {
     const token = ++seq;
     const organisms = [...new Set(sites.flatMap((s) => Object.keys(s.t)))].sort(byName);
     const organism = pickOrganism(organisms, st.organism);
-    fillSelect($('beta-organism'), organisms, organism, false);
+    fillSelect($('compare-organism'), organisms, organism, false);
     const chosen = st.ids.map((id) => byId.get(id));
     const genes = [...new Set(chosen.flatMap((s) => Object.keys(s.t[organism] || {})))].sort(byName);
     const gene = genes.length === 1 ? genes[0] : genes.includes(st.gene) ? st.gene : ALL;
-    fillSelect($('beta-gene'), genes, gene, true);
-    fillAdd($('beta-add'), sites, st.ids, organism);
+    fillSelect($('compare-gene'), genes, gene, true);
+    fillAdd($('compare-add'), sites, st.ids, organism);
     const labels = chosen.map((s) => s.label);
     chips(chosen, colorScale(labels).range);
-    $('beta-scale').checked = !st.raw;
-    $('beta-log').checked = st.log;
+    $('compare-scale').checked = !st.raw;
+    $('compare-log').checked = st.log;
 
     chartEl.classList.add('viral-busy');
     let loaded;
@@ -289,18 +300,18 @@ function compareSites(rootEl) {
       return { s, unit, series: unit ? siteSeries(loaded[i], organism, gene, unit, false) : [] };
     });
     const dates = [...new Set(per.flatMap((p) => p.series.map((d) => d.date)))].sort();
-    $('beta-date-range').classList.toggle('hidden', !dates.length);
+    $('compare-date-range').classList.toggle('hidden', !dates.length);
     const win = dateWindow(dates, st.from, st.to);
     const { from, to } = win;
     if (dates.length) shown = win.snapped ? null : { from, to };
     snapped = win.snapped ? { from, to } : null;
     syncDates(dates, from, to);
     const withData = per.filter((p) => p.series.length).length;
-    rangeNote($('beta-range-note'), win, dates, withData === 1 ? 'This site has' : 'These sites have');
+    rangeNote($('compare-range-note'), win, dates, withData === 1 ? 'This site has' : 'These sites have');
 
     const span = st.span ?? LOESS_SPAN;
-    $('beta-span').value = span;
-    $('beta-span-shown').textContent = span;
+    $('compare-span').value = span;
+    $('compare-span-shown').textContent = span;
     const rows = [];
     const missing = [];
     const outside = [];
@@ -310,7 +321,7 @@ function compareSites(rootEl) {
         missing.push(p.s.label);
         continue;
       }
-      const { peak, rows: r } = scaleToPeak(p.series, { from, to, span, full: $('beta-full').checked, raw: st.raw });
+      const { peak, rows: r } = scaleToPeak(p.series, { from, to, span, full: $('compare-full').checked, raw: st.raw });
       if (peak == null) outside.push(p.s.label);
       else if (!r.length) flat.push(p.s.label);
       for (const d of r) rows.push({ ...d, site: p.s.label, unit: label(p.unit) });
@@ -330,12 +341,13 @@ function compareSites(rootEl) {
       sites: labels,
       yTitle: !st.raw ? "% of site's peak" : units.length === 1 ? units[0] : 'Value (units differ)',
       log: st.log,
-      points: $('beta-points').checked,
+      points: $('compare-points').checked,
       raw: st.raw,
       narrow: chartEl.clientWidth < 600,
       from,
       to,
       empty: chosen.length ? 'No data for selected filters' : 'Add a site to compare',
+      height: 'container', // styles.css: on wide screens the space under the sites, beside the choices
     });
     try {
       const res = await embed(chartEl, spec);
@@ -345,7 +357,7 @@ function compareSites(rootEl) {
       return;
     }
     chartEl.classList.remove('viral-busy');
-    dataTable($('beta-table'),
+    dataTable($('compare-table'),
       [{ key: 'site', label: 'Site' }, { key: 'unit', label: 'Unit' }, { key: 'date', label: 'Date' },
         { key: 'mean', label: 'Mean' }, { key: 'n', label: 'n' }, { key: 'trendRaw', label: 'Trend' },
         ...(st.raw ? [] : [{ key: 'trend', label: 'Trend (% of site peak)' }])],
@@ -367,8 +379,8 @@ function compareSites(rootEl) {
 
   function syncDates(dates, from, to) {
     shownDates = dates;
-    $('beta-from').value = from || '';
-    $('beta-to').value = to || '';
+    $('compare-from').value = from || '';
+    $('compare-to').value = to || '';
     const last = dates[dates.length - 1];
     rootEl.querySelectorAll('.viral-preset').forEach((b) => {
       const months = PRESETS.find(([t]) => t === b.dataset.preset)[1];
@@ -377,16 +389,16 @@ function compareSites(rootEl) {
   }
 
   function bind() {
-    $('beta-organism').onchange = (e) => { st.organism = e.target.value; keep(); update(); };
-    $('beta-gene').onchange = (e) => { st.gene = e.target.value; keep(); update(); };
-    $('beta-add').onchange = (e) => {
+    $('compare-organism').onchange = (e) => { st.organism = e.target.value; keep(); update(); };
+    $('compare-gene').onchange = (e) => { st.gene = e.target.value; keep(); update(); };
+    $('compare-add').onchange = (e) => {
       if (e.target.value && st.ids.length < MAX_SITES) st.ids.push(e.target.value);
       keep();
       update();
     };
     const settle = () => { if (snapped) Object.assign(st, snapped); };
-    $('beta-from').onchange = onDateBox(st, 'from', update, settle);
-    $('beta-to').onchange = onDateBox(st, 'to', update, settle);
+    $('compare-from').onchange = onDateBox(st, 'from', update, settle);
+    $('compare-to').onchange = onDateBox(st, 'to', update, settle);
     rootEl.querySelectorAll('.viral-preset').forEach((b) => b.addEventListener('click', () => {
       // 12 months is the default (no dates in the URL); other presets become explicit dates.
       const months = PRESETS.find(([t]) => t === b.dataset.preset)[1];
@@ -394,12 +406,12 @@ function compareSites(rootEl) {
       st.to = null;
       update();
     }));
-    $('beta-scale').onchange = (e) => { st.raw = !e.target.checked; update(); };
-    $('beta-points').onchange = update;
-    $('beta-full').onchange = update;
-    $('beta-log').onchange = (e) => { st.log = e.target.checked; update(); };
+    $('compare-scale').onchange = (e) => { st.raw = !e.target.checked; update(); };
+    $('compare-points').onchange = update;
+    $('compare-full').onchange = update;
+    $('compare-log').onchange = (e) => { st.log = e.target.checked; update(); };
     // 'change' fires on Enter or leaving the box. Not a number: back to the current span.
-    $('beta-span').onchange = (e) => { st.span = parseSpan(e.target.value) ?? st.span; update(); };
+    $('compare-span').onchange = (e) => { st.span = parseSpan(e.target.value) ?? st.span; update(); };
   }
 
   function setup(loaded) {
@@ -409,7 +421,7 @@ function compareSites(rootEl) {
     const want = getParam('sites');
     const ids = want != null
       ? want.split(',').filter(Boolean)
-      : BETA_COMPARE_SITES.map((n) => sites.find((s) => s.n === n)?.id).filter(Boolean);
+      : compareDefaults(sites);
     st.ids = [...new Set(ids.filter((id) => byId.has(id)))].slice(0, MAX_SITES);
     lost = new Set(ids.filter((id) => !byId.has(id))).size;
     for (const k of ['organism', 'gene']) st[k] = getParam(k);

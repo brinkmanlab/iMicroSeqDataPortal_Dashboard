@@ -1,11 +1,13 @@
 // Viral loads (RT-PCR): mean per date ± SEM, LOESS trend, optional PMMoV normalisation.
 // Data comes from the nightly build in public/data/viral/ (scripts/build-viral-loads.mjs).
 // Browser globals are only touched inside functions, so the pure helpers import fine in Node.
-import { SARS2, PMMOV, LOESS_SPAN, LOESS_SPAN_AREA, LOESS_SPAN_MIN, LOESS_SPAN_MAX, VIRAL_ASSAY, ACTIVE_DAYS, HISTORIC_SUFFIX } from './config.js';
+import {
+  SARS2, PMMOV, LOESS_SPAN, LOESS_SPAN_AREA, LOESS_SPAN_MIN, LOESS_SPAN_MAX, VIRAL_ASSAY, ACTIVE_DAYS, HISTORIC_SUFFIX, COMPARE_SITES, COMPARE_MAX_SITES,
+} from './config.js';
 import { meanSem, mergeStat, trimBrackets, viralOrganism, BLANK, blankName } from './rules.js';
 import { gql, and, or, isIn, dateRange } from './api.js';
 import {
-  embed, colorScale, panel, failed, dataTable, getParam, setParams, linkTo, fmt, LINK_TIP, LINK_COL,
+  embed, colorScale, panel, failed, dataTable, getParam, setParams, linkTo, fmt, LINK_LINE, LINK_COL,
 } from './charts.js';
 
 export const BASE = 'data/viral/';
@@ -264,6 +266,24 @@ export function resolve(idx, want, now = Date.now()) {
   };
 }
 
+// Compare sites' usual sites (COMPARE_SITES) as site ids. sites: index.json site nodes ({ id, n }).
+export const compareDefaults = (sites) => COMPARE_SITES.map((n) => sites.find((s) => s.n === n)?.id).filter(Boolean);
+
+// "Compare" link: Compare sites with this organism and gene, the dates if the viewer chose them, and, when one
+// site is on screen, that site first and then the usual ones (no site: Compare sites starts with its usual ones).
+// sel: resolve().sel. dates: { from, to }, either null.
+export function compareHref(idx, sel, dates) {
+  const p = new URLSearchParams({ organism: sel.organism });
+  if (sel.gene !== ALL) p.set('gene', sel.gene);
+  if (sel.site !== ALL) {
+    const sites = idx.p.filter((x) => x.n !== 'Not Applicable').flatMap((x) => x.c.flatMap((c) => c.s));
+    p.set('sites', [...new Set([sel.site, ...compareDefaults(sites)])].slice(0, COMPARE_MAX_SITES).join(','));
+  }
+  if (dates.from) p.set('from', dates.from);
+  if (dates.to) p.set('to', dates.to);
+  return `compare.html?${p}`;
+}
+
 // ─── Portal links ────────────────────────────────────────────────────────────
 
 const DAY = 86400000;
@@ -321,7 +341,8 @@ export function dateFilter(keys, place, target, date) {
 // ─── Chart spec ──────────────────────────────────────────────────────────────
 
 // rows: at least one (no rows: the page shows a message instead of a chart).
-export function viralSpec(rows, { unit, yTitle, showLine, log, single, norm, narrow, from, to }) {
+// height: pixels, or 'container' (the chart element's CSS height, kept on window resize).
+export function viralSpec(rows, { unit, yTitle, showLine, log, single, norm, narrow, from, to, height = 560 }) {
   const legendAt = narrow ? 'bottom' : 'right'; // a side legend squeezes the plot on phones
   const minPos = Math.min(...rows.map((r) => r.value).filter((v) => v > 0));
   const scale = log
@@ -344,12 +365,12 @@ export function viralSpec(rows, { unit, yTitle, showLine, log, single, norm, nar
         { field: 'sem', type: 'quantitative', title: 'SEM', format: num },
       ]),
     { field: 'valueSmooth', type: 'quantitative', title: TREND, format: num },
-    ...(rows.some((r) => r.link) ? [LINK_TIP] : []),
+    ...(rows.some((r) => r.link) ? [LINK_LINE] : []),
   ];
   return {
     description: 'Viral load by date: mean with ±SEM error bars and a LOESS trend line',
     width: 'container',
-    height: 560,
+    height,
     autosize: { type: 'fit', contains: 'padding' },
     data: { values: rows.map((r) => ({ ...r, unit })) },
     layer: [
@@ -416,29 +437,33 @@ function markup() {
     <p class="explore-subtitle">See how the portal captures viral load data over time using RT-PCR (reverse transcription polymerase chain reaction) measurements.</p>
     <p class="explore-subtitle">Proof of concept demonstration purposes only. Not for scientific interpretation.</p>
   </header>
-  <div class="viral-load-content">
-    <div class="viral-load-filters">
-      <div class="viral-filter-row">${SELECTS.slice(0, 3).map(select).join('')}</div>
-      <div class="viral-filter-row">${SELECTS.slice(3).map(select).join('')}</div>
-    </div>
-    <div class="viral-date-range-wrap" id="viral-date-range">
-      <div class="viral-date-calendar-row" role="group" aria-label="Choose dates on the calendar">
-        <label class="viral-date-cal-field"><span class="viral-date-cal-label">From</span>
-          <input type="date" id="viral-date-from-cal" class="viral-date-cal-input" /></label>
-        <label class="viral-date-cal-field"><span class="viral-date-cal-label">To</span>
-          <input type="date" id="viral-date-to-cal" class="viral-date-cal-input" /></label>
-        ${presetButtons()}
+  <div class="viral-load-content viral-split">
+    <!-- Wide screens: the choices are a column beside the chart (styles.css, .viral-split) -->
+    <div class="viral-controls">
+      <div class="viral-load-filters">
+        <div class="viral-filter-row">${SELECTS.slice(0, 3).map(select).join('')}</div>
+        <div class="viral-filter-row">${SELECTS.slice(3).map(select).join('')}</div>
       </div>
-      <p class="viral-range-note" id="viral-range-note" role="status" hidden></p>
-      <div class="viral-chart-toggles">
-        ${toggle('viral-show-line', 'Show line between points', false)}
-        ${toggle('viral-loess-full-series', 'Full-series LOESS', true)}
-        ${toggle('viral-log', 'Log scale', false)}
-        <label class="viral-span-field"><span>LOESS span</span>
-          <input type="number" id="viral-span" class="viral-date-cal-input viral-span-input"
-            min="${LOESS_SPAN_MIN}" max="${LOESS_SPAN_MAX}" step="0.05" value="${LOESS_SPAN}" /></label>
+      <div class="viral-date-range-wrap" id="viral-date-range">
+        <div class="viral-date-calendar-row" role="group" aria-label="Choose dates on the calendar">
+          <label class="viral-date-cal-field"><span class="viral-date-cal-label">From</span>
+            <input type="date" id="viral-date-from-cal" class="viral-date-cal-input" /></label>
+          <label class="viral-date-cal-field"><span class="viral-date-cal-label">To</span>
+            <input type="date" id="viral-date-to-cal" class="viral-date-cal-input" /></label>
+          ${presetButtons()}
+        </div>
+        <p class="viral-range-note" id="viral-range-note" role="status" hidden></p>
+        <div class="viral-chart-toggles">
+          ${toggle('viral-show-line', 'Show line between points', false)}
+          ${toggle('viral-loess-full-series', 'Full-series LOESS', true)}
+          ${toggle('viral-log', 'Log scale', false)}
+          <label class="viral-span-field"><span>LOESS span</span>
+            <input type="number" id="viral-span" class="viral-date-cal-input viral-span-input"
+              min="${LOESS_SPAN_MIN}" max="${LOESS_SPAN_MAX}" step="0.05" value="${LOESS_SPAN}" /></label>
+        </div>
+        <p class="viral-assay-note" id="viral-norm-note" hidden></p>
       </div>
-      <p class="viral-assay-note" id="viral-norm-note" hidden></p>
+      <a class="viral-compare-link" id="viral-compare" href="compare.html">Compare multiple sites here →</a>
     </div>
     <p class="viral-notice" id="viral-notice" role="status" hidden></p>
     <p id="viral-all-filter-warning" class="viral-all-filter-warning explore-subtitle" hidden aria-live="polite"></p>
@@ -573,6 +598,9 @@ export function initViral(rootEl) {
     snapped = win.snapped ? { from, to } : null;
     syncDates(dates, from, to);
     rangeNote($('viral-range-note'), win, dates, 'This selection has');
+    const compare = $('viral-compare');
+    compare.href = compareHref(idx, r.sel, st); // st.from, st.to: only dates the viewer chose (other sites' data may go further)
+    compare.textContent = r.single ? 'Compare this site with others →' : 'Compare multiple sites here →';
 
     const visible = series.filter((d) => d.date >= from && d.date <= to);
     const spanDefault = r.single ? LOESS_SPAN : LOESS_SPAN_AREA;
@@ -582,7 +610,7 @@ export function initViral(rootEl) {
     const links = new Map(); // date -> portal link
     for (const d of keys ? visible : []) {
       const f = dateFilter(keys, r.place, { organism, gene: gene === ALL ? null : gene, unit }, d.date);
-      if (f) links.set(d.date, linkTo(f, "Click to browse this date's samples ↗"));
+      if (f) links.set(d.date, linkTo(f, "Click to browse this date's samples and see their sources ↗"));
     }
     const rows = withTrend(visible, $('viral-loess-full-series').checked ? series : visible, span)
       .map((d) => ({ ...d, ...(links.get(d.date) ?? linkTo(null)) }));
@@ -601,6 +629,7 @@ export function initViral(rootEl) {
         narrow,
         from,
         to,
+        height: 'container', // styles.css: on wide screens as tall as the choices column
       });
       try {
         const res = await embed(chartEl, spec);

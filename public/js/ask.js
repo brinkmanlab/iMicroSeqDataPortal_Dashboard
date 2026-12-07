@@ -1,4 +1,4 @@
-// Find samples, on the beta page (beta.html, above Compare sites; /beta#ask): a question becomes portal filters.
+// Find samples, on the beta page (beta.html, /beta#ask): a question becomes portal filters.
 // The Worker (POST /api/ask, cf-worker/ask.ts) asks Claude for the fields and the words used; this file matches
 // the words to the stored portal values (live), shows each filter as a chip, counts the samples and links to
 // the portal explorer. Claude never writes text that is shown: every message here is fixed.
@@ -9,7 +9,7 @@ import {
 } from './config.js';
 import { gql, and, or, not, isIn, portalUrl, bucketsQuery, aggField, sqonField } from './api.js';
 import { trimBrackets, isNull } from './rules.js';
-import { fmt, SPINNER } from './charts.js';
+import { fmt, SPINNER, setFooter } from './charts.js';
 
 // Same text as VOCAB_QUERY in cf-worker/ask.ts (a test checks), so page and Worker share one cached answer.
 export const VOCAB_QUERY = bucketsQuery([...Object.keys(ASK_FIELDS), ...Object.keys(ASK_NAME_FIELDS)]);
@@ -410,8 +410,8 @@ async function draw() {
   }
 }
 
-// The beta page's own script fills the footer.
 function init() {
+  setFooter(); // the beta page has no other script
   const form = document.getElementById('ask-form');
   if (!form) return;
   const input = document.getElementById('ask-q');

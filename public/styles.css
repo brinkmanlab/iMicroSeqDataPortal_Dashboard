@@ -193,6 +193,26 @@ body {
   color: #9ca3af;
 }
 
+/* Sites card: active sites, with a dot in the map's active colour (set in index.js) */
+.hero-active {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  color: #4b5563;
+}
+
+.hero-active i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 0.35rem;
+  vertical-align: 1px;
+}
+
+.hero-active strong {
+  color: #111827;
+}
+
 /* --- Chart panels (coverage, samples over time, environmental sites) --- */
 .panel {
   background: #ffffff;
@@ -256,6 +276,14 @@ body {
 #vg-tooltip-element {
   box-sizing: border-box;
   max-width: calc(100vw - 16px);
+}
+
+/* Viral loads: the portal link line, no title, across the tooltip (formatTooltip in charts.js) */
+#vg-tooltip-element table tr td.tip-line {
+  max-width: min(320px, calc(100vw - 40px));
+  padding-top: 0.3rem;
+  text-align: center;
+  white-space: normal;
 }
 
 #vg-tooltip-element table tr td.value {
@@ -664,8 +692,194 @@ body {
   width: 5.5rem;
 }
 
-/* Beta page (public/js/beta.js): chosen sites, one chip each with its line colour.
-   Find samples (public/js/ask.js), higher on the same page, uses the same chips for its filters. */
+/* Dashboard viral loads (.viral-split, viral.js): on wide screens (16:9) the choices are a column beside
+   the chart, and the chart is as tall as that column (at most the window), so both are in view together.
+   Narrower: stacked, choices above the chart. Compare sites (compare.js) uses the same layout, plus .compare-split. */
+.viral-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+/* Viral loads: link to Compare sites, last of the choices */
+.viral-compare-link {
+  align-self: center;
+  padding: 0.35rem 1.1rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #4a63e7;
+  text-align: center;
+  text-decoration: none;
+  border: 1px solid #4a63e7;
+  border-radius: 999px;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.viral-compare-link:hover {
+  background: #4a63e7;
+  color: #ffffff;
+}
+.viral-compare-link:focus-visible {
+  outline: 2px solid #4a63e7;
+  outline-offset: 2px;
+}
+.viral-split .viral-load-chart {
+  height: 560px; /* the chart is drawn to this height (viralSpec height 'container') */
+  min-height: 0;
+}
+/* Compare sites: the chosen sites on top of the chart. Up to 15, a little smaller than chips elsewhere;
+   past three rows (1.7rem + 2px each) they scroll, so the chart keeps its room (the legend lists them all) */
+.beta-chips.compare-chips {
+  flex: none;
+  gap: 0.4rem;
+  max-height: calc(5.9rem + 10px);
+  overflow-y: auto;
+  padding: 2px; /* room for focus outlines (this box scrolls, so it clips) */
+}
+.compare-chips:empty {
+  display: none;
+}
+.compare-chips .beta-chip {
+  gap: 0.3rem;
+  padding: 0.15rem 0.15rem 0.15rem 0.55rem;
+  font-size: 0.8rem;
+}
+.compare-chips .beta-chip-dot {
+  width: 14px;
+}
+.compare-chips .beta-chip-remove {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+/* Map links (#viral): the heading stays clear of the sticky site header */
+.viral-load-panel {
+  scroll-margin-top: 4rem;
+}
+
+@media (min-width: 1100px) {
+  .viral-split {
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr);
+    grid-template-areas: 'notice notice' 'warning warning' 'controls chart' 'note note' 'table table';
+    column-gap: 1.5rem;
+    row-gap: 0; /* a hidden notice's row would still get a gap: margins below instead */
+    align-items: start;
+  }
+  .viral-split > .viral-notice {
+    grid-area: notice;
+    margin-bottom: 1rem;
+  }
+  .viral-split > .viral-all-filter-warning {
+    grid-area: warning;
+    margin-bottom: 1rem;
+  }
+  /* As tall as the choices column: size containment leaves the column alone to set the row's height */
+  .viral-split > .viral-chart-wrap {
+    grid-area: chart;
+    align-self: stretch;
+    contain: size;
+    min-height: 360px;
+  }
+  .viral-split > #viral-table,
+  .viral-split > #compare-table {
+    grid-area: table;
+    margin-top: 1rem;
+  }
+  /* Compare sites' note (the dashboard's sits beside its chart, inside .viral-chart-wrap) */
+  .viral-split > .viral-load-smoothing-note {
+    grid-area: note;
+    margin-top: 1rem;
+  }
+  /* At most the window's height under the 64px site header (scrolls itself on a window too short for it) */
+  .viral-split > .viral-controls {
+    grid-area: controls;
+    max-height: calc(100vh - 5.5rem);
+    overflow-y: auto;
+    gap: 0.75rem;
+    padding: 0.85rem 1.1rem 0.85rem 0.25rem; /* left: room for focus outlines (this box scrolls, so it clips) */
+    border-right: 1px solid #d7deef; /* hairline between the choices and the chart */
+    text-align: left;
+  }
+  /* The six dropdowns, two per row, all the same width */
+  .viral-split .viral-load-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.5rem 0.75rem;
+  }
+  .viral-split .viral-filter-row {
+    display: contents;
+  }
+  .viral-split .field-select {
+    gap: 0.2rem;
+    text-align: left;
+  }
+  .viral-split .viral-load-filters .viral-field-select select {
+    width: 100%;
+    min-width: 0;
+  }
+  .viral-split .viral-date-range-wrap {
+    align-items: stretch;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.75rem 0 0;
+    border-bottom: 0;
+    border-top: 1px solid #e5e7eb;
+  }
+  .viral-split .viral-date-calendar-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); /* not wider than the column for the date boxes */
+    gap: 0.5rem 0.75rem;
+  }
+  .viral-split .viral-date-cal-field .viral-date-cal-input {
+    width: 100%;
+    min-width: 0;
+  }
+  .viral-split .viral-presets {
+    grid-column: 1 / -1;
+  }
+  .viral-split .viral-preset {
+    flex: 1;
+  }
+  .viral-split .viral-chart-toggles {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
+  }
+  .viral-split .viral-compare-link {
+    align-self: stretch;
+  }
+  .viral-split .viral-range-note,
+  .viral-split .viral-assay-note {
+    margin: 0;
+    text-align: left;
+  }
+  .viral-split .viral-load-chart {
+    height: 100%;
+    flex: none; /* first draw: the LOESS note is still below the chart (viral.js moves it beside it after), don't shrink for it */
+  }
+
+  /* Compare sites: its choices column is short, so the chart side is as tall as the window allows (up to 560px)
+     and the column's hairline runs the full height. The sites take what they need, the chart the rest. */
+  .compare-split > .viral-controls {
+    align-self: stretch;
+  }
+  .compare-split > .viral-chart-wrap {
+    min-height: min(560px, calc(100vh - 5.5rem));
+    gap: 0.75rem;
+  }
+  .compare-split .viral-load-chart {
+    flex: 1 1 0;
+    height: auto;
+  }
+  /* Organism | Gene Target, then Add a site on its own row (site names are long) */
+  .compare-split .viral-filter-row > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+  .compare-split .compare-chips {
+    justify-content: flex-start;
+  }
+}
+
+/* Compare sites (public/js/compare.js): chosen sites, one chip each with a sample of its line (colour, solid or dashed).
+   Find samples (public/js/ask.js, beta page) uses the same chips for its filters. */
 .beta-chips {
   display: flex;
   flex-wrap: wrap;
@@ -684,9 +898,8 @@ body {
   border-radius: 999px;
 }
 .beta-chip-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+  width: 18px;
+  height: 0; /* the line is its top border, set in compare.js */
   flex-shrink: 0;
 }
 .beta-chip-remove {
