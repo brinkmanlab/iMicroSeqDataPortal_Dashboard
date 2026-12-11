@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { siteList, bestUnit, scaleToPeak, compareSpec, dashed } from '../public/js/compare.js';
-import { withTrend } from '../public/js/viral.js';
+import { siteList, scaleToPeak, compareSpec, dashed } from '../public/js/compare.js';
+import { bestUnit, withTrend } from '../public/js/viral.js';
 import { BLANK } from '../public/js/rules.js';
 
 const site = (n, id) => ({ n, id, t: { Flu: { [BLANK]: ['C/ml'] } } });
