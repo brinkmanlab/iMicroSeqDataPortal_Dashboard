@@ -1,4 +1,4 @@
-// Live check of Find samples (beta page): sends about 30 questions through the local Worker to Claude, then shows what the
+// Live check of Find samples (home page): sends about 30 questions through the local Worker to Claude, then shows what the
 // page would show (chips, words not found, sample count) and whether the answer meets the expectation.
 // Costs money: 32 Claude Haiku calls, about $0.004 (answers are cached for the day, so a rerun is free).
 // Needs `npm run dev` running with ANTHROPIC_API_KEY and the Turnstile test keys in .dev.vars (docs/SOP.md, section 10).

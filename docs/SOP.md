@@ -23,7 +23,7 @@ Once only.
 
 Viral loads stay empty until you run `npm run build:data` (about 10 minutes; ends with "Wrote ... files"). If the project is under `/mnt` in WSL, restart `npm run dev` after adding new files.
 
-Find samples (on `/beta`) needs three more lines in `.dev.vars`: section 10, "Run it locally".
+Find samples (on the home page) needs three more lines in `.dev.vars`: section 10, "Run it locally".
 
 Before publishing run `npm test` (expect `fail 0`).
 
@@ -96,7 +96,7 @@ Proof of concept for demonstration only. Not for scientific interpretation. Chec
 | Sample breakdown | X axis and Segment By dropdowns, swap button, Count or Percent | Max 7 segments plus "Other". |
 | Data quality checks (for data stewards) | Own page, not in the main menu. Interactive Dashboard footer: Show data quality checks (or open `/qa`) | Nine checks; most have dropdowns that work on any portal field, and the address keeps your choices so a view can be shared. The bar at the top limits every check to one collecting organisation (except viral measurement values, which come from the scheduled build). Metadata completeness (key or all fields; required fields marked); completeness by group (which organisation, province, etc. leaves a field out; heatmap for all key fields); latest sample by group (orange = none in 12 months); field profile (most common values, "not provided" terms, value patterns such as `9.9 A` next to `9.9`, spellings; number and date fields show a histogram and range); field over time (when a value, unit or habit changed); one value per item (e.g. a site with two latitudes); values written more than one way; sites without usable coordinates; viral measurement values that are not plotted (from the scheduled build). Report problems to the data portal team; fix them at the source, not here. Hidden, not protected: anyone can open it. |
 | Compare sites | Own page: the Compare button under the viral loads choices, or open `/compare` | Viral load trends at up to 15 sites on one chart (sites 9 to 15 are dashed lines in the first 8 colours). The chosen sites sit on top of the chart (past three rows of sites, that strip scrolls; the legend lists them all). Organism, Gene Target (All unless you pick one; a new organism goes back to All), Add a site (× on a site removes it; "(historic)" = no RT-PCR viral load data in the last 12 months); From and To dates and presets 3m, 6m, 12m, All (as on viral loads: dates stay when you add or remove sites); switches: % of each site's peak (on), data points, full-series LOESS, log scale; LOESS span. Each line is a site's trend divided by its own peak in the date range, so sites with different units and levels can be compared; it shows timing and shape, not which site has more virus. Click a site in the legend to highlight it. The address keeps the choices. |
-| Find samples (proof of concept) | On the beta page, linked from nowhere: open `/beta#ask` | Type what you want ("SARS-CoV-2 samples from the Banff site in Alberta") or click an example. Each filter appears as a chip under Filters applied (× removes it, the count updates), and the examples hide until a search finds nothing (messages for searches that find nothing are red). "Explore in the data portal ↗" opens the matching samples; the "Download N samples (TSV)" link under it saves all of them with every column (study ID first), with no 22K limit. Downloads take about a second per 1,000 samples (all samples: about 4 minutes, 630 MB) and carry on in the browser's downloads list; they pass the same bot check. Words with no match say so and offer what the portal has under Suggested filters (click to add). It only builds filters: chat and analysis questions are turned away. Questions go to Anthropic's Claude and stay in the Worker's logs for up to 7 days. Setup and costs: section 10. |
+| Find samples (proof of concept) | At a Glance, after Samples Captured Over Time (`/#ask`) | Type what you want ("SARS-CoV-2 samples from the Banff site in Alberta"). Each filter appears as a chip under Filters applied (× removes it, the count updates); messages for searches that find nothing are red. "Explore in the data portal ↗" opens the matching samples; the "Download N samples (TSV)" link under it saves all of them with every column (study ID first), with no 22K limit. Downloads take about a second per 1,000 samples (all samples: about 4 minutes, 630 MB) and carry on in the browser's downloads list; they pass the same bot check. Words with no match say so and offer what the portal has under Suggested filters (click to add). It only builds filters: chat and analysis questions are turned away. Questions go to Anthropic's Claude and stay in the Worker's logs for up to 7 days. Setup and costs: section 10. |
 
 ## 5. Maintain
 
@@ -107,7 +107,7 @@ Monthly:
 3. Cloudflare, Workers & Pages, the Worker, Metrics: requests well under 100,000 per day.
 4. Build minutes (account billing or usage page): well under 3,000 per month (expect about 500).
 
-Every three months: `npm install -D wrangler@latest`, `npm test`, publish (section 3). Check the pinned chart library versions in `public/index.html`, `public/dashboard.html`, `public/qa.html`, `public/compare.html` and `public/beta.html`.
+Every three months: `npm install -D wrangler@latest`, `npm test`, publish (section 3). Check the pinned chart library versions in `public/index.html`, `public/dashboard.html`, `public/qa.html` and `public/compare.html`.
 
 Rotate a key: map key, get a new one from CARTO, run `npx wrangler secret put CARTO_API_KEY --env=""`, update `.dev.vars`. Deploy hook: delete it (Settings, Build, Deploy Hooks), create a new one, store it again (section 3, first deploy, step 5).
 
@@ -132,7 +132,6 @@ In `public/js/config.js`. Then preview (section 2), `npm test`, publish (section
 | Compare sites: sites shown first | Edit the site names in `COMPARE_SITES` |
 | Another "no value" term | Add `'Unknown',` to `NULL_TERMS` |
 | Find samples: a field Claude can filter on (a few dozen values at most) | Add `host_age: 'Host age',` to `ASK_FIELDS` |
-| Find samples: example questions | Edit the list in `ASK_EXAMPLES` |
 | Find samples: model | `ASK_MODEL = 'claude-haiku-5-5';` (other models cost 20 to 40 times more; run `node scripts/ask-check.mjs` after any change) |
 
 ## 7. Troubleshooting
@@ -192,9 +191,9 @@ Production is a separate repo; you open a pull request from this repo into it. N
 8. In the production repo update the live links in `README.md` and `CLAUDE.md`, and `HELP_URL` in `public/js/config.js`. Publish.
 9. Optional: disconnect or delete the staging Worker `imicroseq-dashboard` to save build minutes (both Workers share the account's 3,000 if they are in the same account).
 
-## 10. Find samples (Claude, beta page)
+## 10. Find samples (Claude, home page)
 
-Find samples, on the beta page (`/beta#ask`), turns a question into portal filters with Claude Haiku (Anthropic), through the Worker. Proof of concept, linked from no page. It needs an Anthropic key, a Cloudflare bot check (Turnstile) and a rate limit rule. Until they are set, Find samples says "unavailable" and nothing else on the site changes.
+Find samples, on the home page (`/#ask`), turns a question into portal filters with Claude Haiku (Anthropic), through the Worker. Proof of concept. It needs an Anthropic key, a Cloudflare bot check (Turnstile) and a rate limit rule. Until they are set, Find samples says "unavailable" and nothing else on the site changes.
 
 Cost (measured Dec 2026): about $0.00015 per question when questions come within 5 minutes of each other, about $0.0009 otherwise; $5 is at least 5,000 questions. The Anthropic spend limit ($5 a month) is the hard cap: at the limit the page says "unavailable" until the next month.
 
@@ -221,7 +220,7 @@ Cost (measured Dec 2026): about $0.00015 per question when questions come within
    2. Rule name `ask rate limit`. If incoming requests match: Field `URI Path`, Operator `equals`, Value `/api/ask`. With the same characteristics: IP. When rate exceeds: `5` requests per `10 seconds`. Then take action: Block, for `10 seconds`. Deploy.
 
    The free plan allows one rate limiting rule per domain.
-5. **Check** (after the change is live on staging, section 3). Open `https://imicroseq-dashboard.bfjia.net/beta#ask` and click an example. Chips, a sample count and "Explore in the data portal ↗" appear. Then the Worker, Logs: a line with `"ask"` and `"outcome":"ok"`.
+5. **Check** (after the change is live on staging, section 3). Open `https://imicroseq-dashboard.bfjia.net/#ask` and ask "SARS-CoV-2 samples from the Banff site in Alberta". Chips, a sample count and "Explore in the data portal ↗" appear. Then the Worker, Logs: a line with `"ask"` and `"outcome":"ok"`.
 
 Production (section 9): repeat step 1.4 (a second key named `imicroseq-dashboard-production`, same workspace, limits and model block), step 3 with `--env production`, and step 4 in the `imicroseq-dataportal.ca` domain. The Turnstile widget already lists the production address.
 
@@ -229,7 +228,7 @@ The download uses the same Turnstile keys; it needs no extra setup and no Claude
 
 ### Run it locally
 
-Add three lines to `.dev.vars`, then restart `npm run dev` and open `http://localhost:8787/beta#ask`:
+Add three lines to `.dev.vars`, then restart `npm run dev` and open `http://localhost:8787/#ask`:
 
 ```
 ANTHROPIC_API_KEY=<the Anthropic key>
@@ -248,4 +247,4 @@ The two Turnstile values are Cloudflare's public test keys (always pass, nothing
 - **Spend:** the Claude Console's usage and cost pages, for the workspace `imicroseq`. Expect cents per month.
 - **Turn it off at once:** `https://platform.claude.com/settings/keys`, Workspace `imicroseq`, disable or delete the key. The page says "unavailable"; the rest of the site is unaffected. To turn it back on: a new key, step 1.4 and step 3.1.
 - **Rotate the key:** create a new key (step 1.4), store it (step 3.1), then delete the old key.
-- **Remove the page entirely:** revert its commit on `dev` (`git revert <commit>`) and publish (section 3); delete the secrets (`npx wrangler secret delete ANTHROPIC_API_KEY --env=""`, and the same for `TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY`); delete the rate limit rule, the Turnstile widget and the Anthropic key.
+- **Remove it entirely:** delete the Find samples section (`id="ask"`) and the `public/js/ask.js` script line from `public/index.html` and publish (section 3); delete the secrets (`npx wrangler secret delete ANTHROPIC_API_KEY --env=""`, and the same for `TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY`); delete the rate limit rule, the Turnstile widget and the Anthropic key.

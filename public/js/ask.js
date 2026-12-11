@@ -1,15 +1,15 @@
-// Find samples, on the beta page (beta.html, /beta#ask): a question becomes portal filters.
+// Find samples, on the home page (index.html, /#ask): a question becomes portal filters.
 // The Worker (POST /api/ask, cf-worker/ask.ts) asks Claude for the fields and the words used; this file matches
 // the words to the stored portal values (live), shows each filter as a chip, counts the samples and links to
 // the portal explorer. Claude never writes text that is shown: every message here is fixed.
 // Browser globals are only touched inside functions and in the last lines, so the pure helpers import fine in Node.
 import {
-  ASK_API, ASK_FIELDS, ASK_NAME_FIELDS, ASK_HAS_FIELDS, ASK_ID_FIELDS, ASK_POPULATION_FIELD, ASK_EXAMPLES,
+  ASK_API, ASK_FIELDS, ASK_NAME_FIELDS, ASK_HAS_FIELDS, ASK_ID_FIELDS, ASK_POPULATION_FIELD,
   ASK_MAX_CHARS, NULL_TERMS, DATE_FIELD, TURNSTILE_SCRIPT_URL, DOWNLOAD_API,
 } from './config.js';
 import { gql, and, or, not, isIn, portalUrl, bucketsQuery, aggField, sqonField } from './api.js';
 import { trimBrackets, isNull } from './rules.js';
-import { fmt, SPINNER, setFooter } from './charts.js';
+import { fmt, SPINNER } from './charts.js';
 
 // Same text as VOCAB_QUERY in cf-worker/ask.ts (a test checks), so page and Worker share one cached answer.
 export const VOCAB_QUERY = bucketsQuery([...Object.keys(ASK_FIELDS), ...Object.keys(ASK_NAME_FIELDS)]);
@@ -21,7 +21,7 @@ const MAX_SUGGEST = 12;
 
 // Fixed messages.
 export const REJECT = {
-  off_topic: 'This search only finds portal samples. Describe the samples you want, for example one of the questions above.',
+  off_topic: 'This search only finds portal samples. Describe the samples you want.',
   analysis: "This search can't analyse data or answer questions about it; it only finds samples. Describe the samples you want.",
   unclear: "Couldn't tell which samples you mean. Try naming a place, organism, sample type or date.",
 };
@@ -315,15 +315,7 @@ async function askWorker(q) {
   throw Object.assign(new Error(`ask ${res.status}`), { code: res.status === 429 ? 'limit' : error });
 }
 
-// "Try an example": shown on a fresh load and whenever a search ends without results (rejected, error, no
-// samples, no filters left); hidden while filters are shown.
-function showExamples(on) {
-  const section = document.getElementById('ask-examples')?.closest('section');
-  if (section) section.hidden = !on;
-}
-
 function message(html) {
-  showExamples(true);
   document.getElementById('ask-result').innerHTML = `<p class="ask-message ask-error">${html}</p>`;
 }
 
@@ -385,7 +377,6 @@ async function draw() {
       draw();
     };
   });
-  showExamples(!chips.length);
   if (!sqon) return;
   const countEl = document.getElementById('ask-count');
   try {
@@ -399,19 +390,16 @@ async function draw() {
         <p class="ask-download"><button type="button" class="ask-link" id="ask-download">Download ${fmt(n)} sample${n === 1 ? '' : 's'} (TSV)</button></p>
         <p class="ask-download" id="ask-download-note"></p>`
       : '<p class="ask-total ask-error">No samples match all of these filters. Remove one to widen the search.</p>');
-    if (!n) showExamples(true);
     const btn = document.getElementById('ask-download');
     if (btn) btn.onclick = () => download(sqon, btn);
   } catch {
     if (countEl === document.getElementById('ask-count')) {
       countEl.innerHTML = `<p class="ask-message ask-error">${esc(ERROR.portal)}</p><a class="explore-cta" href="${esc(portalUrl(sqon))}" target="_blank" rel="noopener">Explore in the data portal anyway ↗</a>`;
-      showExamples(true);
     }
   }
 }
 
 function init() {
-  setFooter(); // the beta page has no other script
   const form = document.getElementById('ask-form');
   if (!form) return;
   const input = document.getElementById('ask-q');
@@ -420,14 +408,6 @@ function init() {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     submit(input.value);
-  });
-  document.getElementById('ask-examples').innerHTML = ASK_EXAMPLES
-    .map((q) => `<button type="button" class="ask-pill">${esc(q)}</button>`).join('');
-  document.querySelectorAll('#ask-examples button').forEach((b) => {
-    b.onclick = () => {
-      input.value = b.textContent;
-      submit(input.value);
-    };
   });
 }
 

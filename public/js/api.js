@@ -132,7 +132,7 @@ export async function aliasedMany(list, inner, size = 80) {
 }
 
 // Every stored value and its count, for each field, in one query (aggregation buckets).
-// Find samples (beta page) and the Worker send the same text, so they share the Worker's cache.
+// Find samples (home page) and the Worker send the same text, so they share the Worker's cache.
 export const bucketsQuery = (fields) =>
   `{ analysis { aggregations { ${fields.map((f) => `${aggField(f)} { buckets(max: 5000) { key doc_count } }`).join(' ')} } } }`;
 
