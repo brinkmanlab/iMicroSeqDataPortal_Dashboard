@@ -1,4 +1,4 @@
-// Find samples (beta page), Worker half (route and caching are in index.ts): the prompt, the answer schema,
+// Find samples (home page), Worker half (route and caching are in index.ts): the prompt, the answer schema,
 // the Claude call and the Turnstile check. Claude answers only in the schema below, which has no free-text
 // field, so it can't chat. The page (public/js/ask.js) matches the words in the answer to stored values.
 import {

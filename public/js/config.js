@@ -160,7 +160,7 @@ export const MAP_VIRAL_MIN_SAMPLES = 10;
 // Map: every site also links to its records in the portal explorer (?filters=<SQON>).
 export const PORTAL_EXPLORER_URL = 'https://imicroseq-dataportal.ca/explorer/environmental';
 
-// ─── Find samples (beta page; public/js/ask.js) ─────────────────────────────
+// ─── Find samples (home page; public/js/ask.js) ─────────────────────────────
 // A question becomes portal filters: the Worker (POST /api/ask) asks Claude, the page matches the words to
 // stored values and links to the portal explorer. See docs/ARCHITECTURE.md, "Find samples".
 export const ASK_API = '/api/ask';
@@ -237,14 +237,6 @@ export const ASK_ID_FIELDS = {
 };
 // Number field for "sites serving over 100,000 people" (empty in the portal as of Dec 2026; the page says so).
 export const ASK_POPULATION_FIELD = 'water_catchment_area_human_population_measurement_value';
-// Example questions shown under the box (click to ask).
-export const ASK_EXAMPLES = [
-  'SARS-CoV-2 samples from the Banff site in Alberta',
-  'Flu samples from Nova Scotia in 2025',
-  'Hospital and long-term care samples in Ontario',
-  'PHAC-NWMP samples from Manitoba',
-  'Samples with pH data',
-];
 // Find samples download: every matching sample, every portal column plus the study ID, no row limit (the portal's
 // own download page stops at 22K). Through the Worker (POST /api/download), which checks Turnstile first.
 export const DOWNLOAD_API = '/api/download';

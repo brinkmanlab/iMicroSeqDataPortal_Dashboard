@@ -5,7 +5,7 @@ Proof-of-concept dashboard for the [Canadian iMicroSeq Data Portal](https://imic
 ## Hard constraints
 
 - Hosting is **Cloudflare Workers free tier**. No paid features (KV/D1/R2 not used; Cache API only).
-- Find samples (beta page) is the only paid call: Claude Haiku through the Worker, capped by a $5/month Anthropic workspace spend limit, behind Turnstile and a WAF rate limit (docs/SOP.md, section 10).
+- Find samples (home page) is the only paid call: Claude Haiku through the Worker, capped by a $5/month Anthropic workspace spend limit, behind Turnstile and a WAF rate limit (docs/SOP.md, section 10).
 - Data is fetched **live** from the portal GraphQL API wherever possible. Only viral loads are precomputed (Cloudflare Workers Builds, on push to main and on Mondays and Thursdays via the Worker cron and a deploy hook), because measurement values are text and can't be aggregated by the API.
 - No domain names in code: all paths are relative. Domains live only in `wrangler.toml`.
 - Keep every existing disclaimer text on the pages word-for-word.
@@ -24,9 +24,9 @@ Proof-of-concept dashboard for the [Canadian iMicroSeq Data Portal](https://imic
 | `public/js/index.js`, `public/js/map.js` | At a Glance page |
 | `public/js/dashboard.js`, `public/js/viral.js` | Interactive Dashboard page |
 | `public/qa.html`, `public/js/qa.js` | Data quality checks page (not in the menu; linked from the dashboard footer) |
-| `public/beta.html` | Beta page at `/beta` (linked from no page): Find samples |
+| `public/beta.html` | Beta page at `/beta` (linked from no page): empty for now; old `#ask` and compare links redirect |
 | `public/compare.html`, `public/js/compare.js` | Compare sites at `/compare`: viral load trends at up to 15 sites, each as % of its own peak; linked from viral loads |
-| `public/js/ask.js` | Find samples (proof of concept), on the beta page: a question becomes portal filters via Claude Haiku, with a download of every matching sample |
+| `public/js/ask.js` | Find samples (proof of concept), on the home page after Samples Captured Over Time: a question becomes portal filters via Claude Haiku, with a download of every matching sample |
 | `scripts/ask-check.mjs` | Live check of Find samples answers (~30 Claude calls, costs cents) |
 | `scripts/build-viral-loads.mjs` | Nightly build of `public/data/viral/` (gitignored) |
 | `test/` | `node:test` unit tests, including a docs path check |

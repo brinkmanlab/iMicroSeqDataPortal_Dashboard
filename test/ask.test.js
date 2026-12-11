@@ -1,4 +1,4 @@
-// Find samples (beta page): the Worker half (prompt, schema, request checks, Claude and Turnstile calls with a fake fetch)
+// Find samples (home page): the Worker half (prompt, schema, request checks, Claude and Turnstile calls with a fake fetch)
 // and the page half (matching words to stored values, chips, SQON). No network.
 import test from 'node:test';
 import assert from 'node:assert/strict';

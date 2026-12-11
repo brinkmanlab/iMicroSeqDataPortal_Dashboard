@@ -879,7 +879,7 @@ body {
 }
 
 /* Compare sites (public/js/compare.js): chosen sites, one chip each with a sample of its line (colour, solid or dashed).
-   Find samples (public/js/ask.js, beta page) uses the same chips for its filters. */
+   Find samples (public/js/ask.js, home page) uses the same chips for its filters. */
 .beta-chips {
   display: flex;
   flex-wrap: wrap;
@@ -923,7 +923,7 @@ body {
   outline-offset: 1px;
 }
 
-/* Beta page, Find samples (public/beta.html, public/js/ask.js): question box, example and suggestion pills, results */
+/* Find samples (home page, public/index.html, public/js/ask.js): question box, suggestion pills, results */
 .ask-panel {
   max-width: 860px;
   margin: 0 auto;
@@ -975,7 +975,7 @@ body {
   outline: 2px solid #4a63e7;
   outline-offset: 1px;
 }
-/* Section headers ("Try an example", "Filters", "Suggested filters"): small caps label between two hairlines */
+/* Section headers ("Filters applied", "Suggested filters"): small caps label between two hairlines */
 .ask-filters {
   width: 100%;
 }
