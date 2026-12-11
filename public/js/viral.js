@@ -2,7 +2,8 @@
 // Data comes from the nightly build in public/data/viral/ (scripts/build-viral-loads.mjs).
 // Browser globals are only touched inside functions, so the pure helpers import fine in Node.
 import {
-  SARS2, PMMOV, LOESS_SPAN, LOESS_SPAN_AREA, LOESS_SPAN_MIN, LOESS_SPAN_MAX, VIRAL_ASSAY, ACTIVE_DAYS, HISTORIC_SUFFIX, COMPARE_SITES, COMPARE_MAX_SITES,
+  SARS2, PMMOV, LOESS_SPAN, LOESS_SPAN_AREA, LOESS_SPAN_MIN, LOESS_SPAN_MAX, VIRAL_ASSAY, VIRAL_UNIT, ACTIVE_DAYS, HISTORIC_SUFFIX, COMPARE_SITES,
+  COMPARE_MAX_SITES,
 } from './config.js';
 import { meanSem, mergeStat, trimBrackets, viralOrganism, BLANK, blankName } from './rules.js';
 import { gql, and, or, isIn, dateRange } from './api.js';
@@ -160,6 +161,16 @@ export function hasRatio(file, organism, gene, unit) {
   return genesFor(file, organism, gene).some((g) => file[organism]?.[g]?.[unit]?.r);
 }
 
+// The file's unit with the most dates for this organism and gene (All: genes pooled), or null (no data).
+// Viral loads: a site's unit when the one chosen isn't there. Compare sites: each site's unit.
+export function bestUnit(file, organism, gene) {
+  const dates = {};
+  for (const g of genesFor(file, organism, gene)) {
+    for (const [u, leaf] of Object.entries(file[organism]?.[g] || {})) dates[u] = (dates[u] || 0) + leaf.d.length;
+  }
+  return Object.keys(dates).sort((a, b) => dates[b] - dates[a] || a.localeCompare(b))[0] ?? null;
+}
+
 // First date within the last `months` months of the series (0 = all).
 export function rangeStart(dates, months) {
   if (!dates.length || !months) return dates[0];
@@ -254,7 +265,9 @@ export function resolve(idx, want, now = Date.now()) {
   const genes = Object.keys(node.t[organism]).sort(byName);
   const gene = one(genes, want.gene);
   const units = [...new Set(gene === ALL ? genes.flatMap((g) => node.t[organism][g]) : node.t[organism][gene])].sort(byName);
-  const unit = units.includes(want.unit) ? want.unit : units[0];
+  // The unit wanted if this selection has it; else copies/ml for a combined view (City or Site All);
+  // else null: update() takes the unit with the most dates once the file is loaded (bestUnit).
+  const unit = units.includes(want.unit) ? want.unit : !siteNode && units.includes(VIRAL_UNIT) ? VIRAL_UNIT : null;
 
   const file = siteNode ? `site/${siteNode.id}` : cityNode ? `city/${cityNode.id}` : `province/${prov.id}`;
   return {
@@ -266,15 +279,27 @@ export function resolve(idx, want, now = Date.now()) {
   };
 }
 
+// The viewer changed a menu (key) to value. A new organism starts at Gene Target All (gene names belong to one
+// organism). A Province, City or Site change sets the LOESS span back to the view's default (span from the URL
+// or typed in: gone), and if it lands on a combined view (City or Site All) starts that fresh: City All also
+// sets Site All; Gene Target All and unit copies/ml (resolve falls back if they aren't there).
+export function choose(idx, st, key, value) {
+  st[key] = value;
+  if (key === 'city' && value === ALL) st.site = ALL;
+  if (key === 'organism') st.gene = ALL;
+  if (!['province', 'city', 'site'].includes(key)) return;
+  st.span = null;
+  if (!resolve(idx, st).single) Object.assign(st, { gene: ALL, unit: VIRAL_UNIT });
+}
+
 // Compare sites' usual sites (COMPARE_SITES) as site ids. sites: index.json site nodes ({ id, n }).
 export const compareDefaults = (sites) => COMPARE_SITES.map((n) => sites.find((s) => s.n === n)?.id).filter(Boolean);
 
-// "Compare" link: Compare sites with this organism and gene, the dates if the viewer chose them, and, when one
-// site is on screen, that site first and then the usual ones (no site: Compare sites starts with its usual ones).
-// sel: resolve().sel. dates: { from, to }, either null.
+// "Compare" link: Compare sites with this organism (Gene Target All, its default), the dates if the viewer chose
+// them, and, when one site is on screen, that site first and then the usual ones (no site: Compare sites starts
+// with its usual ones). sel: resolve().sel. dates: { from, to }, either null.
 export function compareHref(idx, sel, dates) {
   const p = new URLSearchParams({ organism: sel.organism });
-  if (sel.gene !== ALL) p.set('gene', sel.gene);
   if (sel.site !== ALL) {
     const sites = idx.p.filter((x) => x.n !== 'Not Applicable').flatMap((x) => x.c.flatMap((c) => c.s));
     p.set('sites', [...new Set([sel.site, ...compareDefaults(sites)])].slice(0, COMPARE_MAX_SITES).join(','));
@@ -547,7 +572,7 @@ export function initViral(rootEl) {
   async function update() {
     const token = ++seq;
     const r = resolve(idx, st);
-    Object.assign(st, r.sel);
+    Object.assign(st, r.sel, { unit: r.sel.unit ?? st.unit }); // unit null: picked below, once the file is in
     for (const [key] of SELECTS) {
       fillSelect($(`viral-${key}`), r.opts[key], r.sel[key], ['city', 'site', 'gene'].includes(key));
     }
@@ -572,7 +597,10 @@ export function initViral(rootEl) {
     }
     if (token !== seq) return;
 
-    const { organism, gene, unit } = r.sel;
+    const { organism, gene } = r.sel;
+    const unit = r.sel.unit ?? bestUnit(file, organism, gene) ?? r.opts.unit[0];
+    st.unit = unit;
+    $('viral-unit').value = unit;
     const ratioOk = organism !== PMMOV && hasRatio(file, organism, gene, unit);
     const norm = st.norm && ratioOk; // PMMoV normalisation: only with ?norm_pmmov=1, no switch on the page (not public yet)
     $('viral-log').checked = st.log;
@@ -687,7 +715,7 @@ export function initViral(rootEl) {
   function bind() {
     for (const [key] of SELECTS) {
       $(`viral-${key}`).addEventListener('change', (e) => {
-        st[key] = e.target.value;
+        choose(idx, st, key, e.target.value);
         if (shown) Object.assign(st, shown); // same dates for the new series, so the x-axis stays put
         notice('');
         update();

@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   loess, withTrend, parseSpan, siteSeries, statSeries, hasRatio, rangeStart, pickOrganism, resolve, viralSpec, label, dateFilter,
-  day, dateWindow, dayText, compareHref, compareDefaults,
+  day, dateWindow, dayText, compareHref, compareDefaults, choose, ALL,
 } from '../public/js/viral.js';
 import { parseRecord, makeQa, makeStore, addRecord, buildOutput, uniqueId, round, reason } from '../scripts/build-viral-loads.mjs';
 import { meanSem } from '../public/js/rules.js';
-import { SARS2, PMMOV } from '../public/js/config.js';
+import { SARS2, PMMOV, VIRAL_UNIT } from '../public/js/config.js';
 import { toCsv, formatTooltip, LINK_LINE } from '../public/js/charts.js';
 
 // ─── Old implementation (git show 3bf8ef1:public/app.js), copied verbatim minus logging ──
@@ -335,6 +335,57 @@ test('buildOutput: tree, lookup, unique ids, rollups equal site values', () => {
   assert.deepEqual(all.place, { province: 'Ontario', city: null, site: null });
 });
 
+// Ontario: Guelph (Lab: C/g, Plant: copies/ml) and Sarnia (East, West: C/L); SARS-CoV-2 gene N1, plus N2 at Lab.
+const ML = VIRAL_UNIT;
+const unitSite = (n, t) => ({ n, id: n, last: '2024-01-01', t: { [SARS2]: t } });
+const unitIdx = { p: [{ n: 'Ontario', id: 'on', t: { [SARS2]: { N1: ['C/g', 'C/L', ML], N2: ['C/g'] } }, c: [
+  { n: 'Guelph', id: 'g', t: { [SARS2]: { N1: ['C/g', ML], N2: ['C/g'] } },
+    s: [unitSite('Lab', { N1: ['C/g'], N2: ['C/g'] }), unitSite('Plant', { N1: [ML] })] },
+  { n: 'Sarnia', id: 's', t: { [SARS2]: { N1: ['C/L'] } }, s: [unitSite('East', { N1: ['C/L'] }), unitSite('West', { N1: ['C/L'] })] },
+] }], lookup: {} };
+
+test('resolve: unit kept if there, else copies/ml for City or Site All, else null (update takes the most dates)', () => {
+  const idx = unitIdx;
+  const unit = (want) => resolve(idx, want).sel.unit;
+  assert.equal(unit({}), ML); // City All: copies/ml, not the alphabetically first C/g
+  assert.equal(unit({ unit: 'C/L' }), 'C/L'); // a unit the viewer chose stays while All has it
+  assert.equal(unit({ unit: 'count' }), ML);
+  assert.equal(unit({ city: 'Guelph', unit: 'C/L' }), ML); // Site All in a city: copies/ml too
+  assert.equal(unit({ city: 'Sarnia' }), null); // Site All without copies/ml: the most dates
+  assert.equal(unit({ city: 'Guelph', site: 'Lab', gene: 'N1', unit: 'C/g' }), 'C/g');
+  assert.equal(unit({ city: 'Guelph', site: 'Lab', gene: 'N1', unit: ML }), null); // one site without that unit: the most dates
+  assert.equal(unit({ city: 'Guelph', site: 'Plant' }), null); // one site, no unit asked: the most dates
+  // The unit never hides a place: Lab (C/g only) is listed while copies/ml is chosen.
+  assert.deepEqual(resolve(idx, { city: 'Guelph', unit: ML }).opts.site.map((o) => o.value), ['Lab', 'Plant']);
+  assert.deepEqual(resolve(idx, { unit: ML }).opts.city, ['Guelph', 'Sarnia']);
+});
+
+test('choose: landing on City or Site All resets what is below it to All, the unit to copies/ml; place changes reset the span', () => {
+  const pick = (st, key, value) => {
+    choose(unitIdx, st, key, value);
+    return st;
+  };
+  const atLab = () => ({ province: 'Ontario', city: 'Guelph', site: 'Lab', organism: SARS2, gene: 'N2', unit: 'C/g', span: null });
+  assert.deepEqual(pick(atLab(), 'city', ALL), { ...atLab(), city: ALL, site: ALL, gene: ALL, unit: ML });
+  assert.deepEqual(pick(atLab(), 'site', ALL), { ...atLab(), site: ALL, gene: ALL, unit: ML });
+  // Another city with several sites opens on Site All: reset too.
+  assert.deepEqual(pick(atLab(), 'city', 'Sarnia'), { ...atLab(), city: 'Sarnia', gene: ALL, unit: ML });
+  // One site: gene and unit stay (resolve keeps them if the site has them).
+  assert.deepEqual(pick({ ...atLab(), site: ALL }, 'site', 'Lab'), atLab());
+  // A unit picked while on All is the viewer's: only a place change resets it.
+  const st = pick(atLab(), 'city', ALL);
+  st.unit = 'C/L';
+  assert.equal(resolve(unitIdx, st).sel.unit, 'C/L');
+  // A new organism starts at Gene Target All, even where it has a gene of the same name; the unit is left alone.
+  assert.deepEqual(pick(atLab(), 'organism', 'Flu'), { ...atLab(), organism: 'Flu', gene: ALL });
+  // A place change drops the span (URL or typed), so the view's default applies: 0.2 one site, 0.1 combined.
+  // Other changes keep it.
+  assert.equal(pick({ ...atLab(), span: 0.5 }, 'site', 'Plant').span, null);
+  assert.equal(pick({ ...atLab(), span: 0.5 }, 'city', ALL).span, null);
+  assert.equal(pick({ ...atLab(), span: 0.5 }, 'unit', ML).span, 0.5);
+  assert.equal(pick({ ...atLab(), span: 0.5 }, 'organism', 'Flu').span, 0.5);
+});
+
 test('PMMoV from its own record pairs by site, date, unit and organisation', () => {
   const store = makeStore();
   const lab = (org, o) => rec({ sample_collected_by_organisation_name: org, ...o });
@@ -399,7 +450,7 @@ test('dateWindow: default last 12 months of data; chosen dates kept, not trimmed
   assert.equal(dayText('2024-06-05'), 'Jun 5, 2024');
 });
 
-test('compareHref: Compare sites link keeps organism, gene, chosen dates; the site on screen first, then the usual sites', () => {
+test('compareHref: Compare sites link keeps organism and chosen dates, not the gene; the site on screen first, then the usual sites', () => {
   const idx = { p: [
     { n: 'Alberta', c: [{ n: 'Edmonton', s: [{ id: 'eg', n: 'Edmonton Goldbar' }, { id: 'x', n: 'X' }] }] },
     { n: 'British Columbia', c: [{ n: 'Vancouver', s: [{ id: 'vi', n: 'Vancouver Iona Island' }] }] },
@@ -410,7 +461,7 @@ test('compareHref: Compare sites link keeps organism, gene, chosen dates; the si
   assert.equal(sites(compareHref(idx, { organism: 'Flu A', gene: 'All', site: 'x' }, {})), 'x,vi,eg');
   assert.equal(sites(compareHref(idx, { organism: 'Flu A', gene: 'All', site: 'eg' }, {})), 'eg,vi'); // not twice
   assert.equal(compareHref(idx, { organism: 'Flu A', gene: 'N1', site: 'All' }, { from: '2024-01-01', to: '2024-06-01' }),
-    'compare.html?organism=Flu+A&gene=N1&from=2024-01-01&to=2024-06-01');
+    'compare.html?organism=Flu+A&from=2024-01-01&to=2024-06-01'); // Compare sites opens at Gene Target All
 });
 
 test('viralSpec: linear and symlog', () => {

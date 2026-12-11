@@ -5,7 +5,7 @@
 import { PALETTE, LOESS_SPAN, LOESS_SPAN_MIN, LOESS_SPAN_MAX, COMPARE_MAX_SITES } from './config.js';
 import { BLANK } from './rules.js';
 import {
-  BASE, ALL, PRESETS, toggle, fillSelect, getJSON, siteSeries, withTrend, parseSpan, rangeStart, pickOrganism, label, siteText,
+  BASE, ALL, PRESETS, toggle, fillSelect, getJSON, siteSeries, bestUnit, withTrend, parseSpan, rangeStart, pickOrganism, label, siteText,
   day, dateWindow, xScale, presetButtons, rangeNote, onDateBox, compareDefaults,
 } from './viral.js';
 import { embed, colorScale, panel, failed, dataTable, getParam, setParams } from './charts.js';
@@ -38,17 +38,6 @@ export function siteList(idx, now = Date.now()) {
     s.menu = siteText(s.label, s.last, now);
   }
   return sites;
-}
-
-// The site's unit with the most dates for this organism and gene (All: any gene), or null (no data).
-// Sites report in different units; scaling each to its own peak is what makes them comparable.
-export function bestUnit(file, organism, gene) {
-  const dates = {};
-  for (const [g, units] of Object.entries(file[organism] || {})) {
-    if (gene !== ALL && g !== gene) continue;
-    for (const [u, leaf] of Object.entries(units)) dates[u] = (dates[u] || 0) + leaf.d.length;
-  }
-  return Object.keys(dates).sort((a, b) => dates[b] - dates[a] || a.localeCompare(b))[0] ?? null;
 }
 
 // One site's series (sorted by date) -> its rows from `from` to `to` with the LOESS trend (fitted on the
@@ -295,6 +284,8 @@ function compareSites(rootEl) {
     }
     if (token !== seq) return;
 
+    // Each site in its unit with the most dates: sites report in different units, and scaling each to its own peak
+    // is what makes them comparable.
     const per = chosen.map((s, i) => {
       const unit = loaded[i] && bestUnit(loaded[i], organism, gene);
       return { s, unit, series: unit ? siteSeries(loaded[i], organism, gene, unit, false) : [] };
@@ -389,7 +380,8 @@ function compareSites(rootEl) {
   }
 
   function bind() {
-    $('compare-organism').onchange = (e) => { st.organism = e.target.value; keep(); update(); };
+    // A new organism starts at Gene Target All (gene names belong to one organism).
+    $('compare-organism').onchange = (e) => { Object.assign(st, { organism: e.target.value, gene: null }); keep(); update(); };
     $('compare-gene').onchange = (e) => { st.gene = e.target.value; keep(); update(); };
     $('compare-add').onchange = (e) => {
       if (e.target.value && st.ids.length < MAX_SITES) st.ids.push(e.target.value);
