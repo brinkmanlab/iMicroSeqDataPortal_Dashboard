@@ -144,7 +144,10 @@ export const LOESS_SPAN_MAX = 1;
 // The viral loads "Compare" link puts the site on screen first, then these.
 // Most sites on one chart. Past the 8 PALETTE colours, sites reuse them with dashed lines.
 export const COMPARE_MAX_SITES = 15;
-export const COMPARE_SITES = ['Vancouver Iona Island', 'Edmonton Goldbar', 'Winnipeg North End', 'Toronto Ashbridges Bay', 'Montreal North'];
+export const COMPARE_SITES = [
+  'Vancouver Iona Island', 'Edmonton Goldbar', 'Winnipeg North End', 'Toronto Ashbridges Bay', 'Ottawa-ROPEC',
+  'Montreal North', 'Halifax Halifax',
+];
 
 // Chart colours, in order of use. Checked for colour-blind separation; if you
 // change them, keep at most 8 and re-check (see docs/ARCHITECTURE.md, "Charts").
