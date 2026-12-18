@@ -316,12 +316,21 @@ export function sourceText({ state, at }) {
   if (state === 'loading') return ' (loading…)';
   if (state === 'live') return ` (live, fetched ${when})`;
   if (state === 'cached') return ` (cached copy, fetched ${when})`;
+  if (state === 'backup') return ` (data portal unreachable, backup copy from ${when})`;
   return '';
+}
+
+// Red line under the page title while the page shows backup numbers (backup.js).
+export function backupText({ state, at }) {
+  if (state !== 'backup') return '';
+  return `Data portal unreachable. Showing numbers from ${new Date(at).toLocaleDateString('en-CA', { dateStyle: 'medium' })}.`;
 }
 
 function showSource() {
   const f = document.getElementById('footer-fetched');
   if (f) f.textContent = sourceText(source);
+  const notice = document.getElementById('backup-notice');
+  if (notice) notice.textContent = backupText(source);
 }
 globalThis.document?.addEventListener('datasource', showSource);
 

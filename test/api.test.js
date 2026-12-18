@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gql, source } from '../public/js/api.js';
 import { sourceText } from '../public/js/charts.js';
-import { API_PROXY, API_DIRECT, HEDGE_MS } from '../public/js/config.js';
+import { API_PROXY, API_DIRECT, HEDGE_MS, PORTAL_TIMEOUT_MS } from '../public/js/config.js';
 
 const tick = () => new Promise((r) => setImmediate(r));
 const answer = (from) => new Response(JSON.stringify({ data: { from } }));
@@ -96,4 +96,17 @@ test('a failed proxy goes direct at once, then one last try', async (t) => {
   assert.deepEqual(urls(calls), [API_PROXY, API_DIRECT, API_DIRECT]);
   calls[2].reject(new TypeError('offline'));
   await assert.rejects(p, TypeError);
+});
+
+test('no answer at all: given up after PORTAL_TIMEOUT_MS, the direct request is cancelled', async (t) => {
+  const { calls, pass } = setup(t);
+  const p = gql('{ hangs }');
+  const failed = assert.rejects(p, /No answer from the data portal after 20 s/);
+  await pass(HEDGE_MS);
+  await pass(PORTAL_TIMEOUT_MS - HEDGE_MS - 1);
+  assert.ok(!calls[1].signal.aborted);
+  await pass(1);
+  await failed;
+  assert.ok(calls[1].signal.aborted);
+  assert.deepEqual(urls(calls), [API_PROXY, API_DIRECT]);
 });

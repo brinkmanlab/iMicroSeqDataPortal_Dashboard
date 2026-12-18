@@ -80,7 +80,7 @@ Emergency only, if Cloudflare builds are down: `npm run cf:deploy` from your com
 
 Proof of concept for demonstration only. Not for scientific interpretation. Check numbers against the [data portal](https://imicroseq-dataportal.ca/).
 
-**Freshness.** All panels except viral loads are live, cached up to 1 hour. Viral loads are rebuilt Mondays and Thursdays, and whenever `main` changes. The footer shows both dates, and whether the page is live or a cached copy.
+**Freshness.** All panels except viral loads are live, cached up to 1 hour. Viral loads are rebuilt Mondays and Thursdays, and whenever `main` changes. The footer shows both dates, and whether the page is live or a cached copy. If the data portal is down, the home page and Sample breakdown show numbers saved by the last build, with a red line under the title giving their date.
 
 **Share a view.** Set the controls, copy the browser address.
 
@@ -141,10 +141,11 @@ In `public/js/config.js`. Then preview (section 2), `npm test`, publish (section
 | Map blank, tiles 503 | `CARTO_API_KEY` missing on the Worker | `npx wrangler secret put CARTO_API_KEY --env=""` |
 | Production only: pages slow, no footer date, `/api/graphql` 522 | Portal API rule missing in the `imicroseq-dataportal.ca` zone | Section 9, step 6 |
 | Panel says "Could not load this from the data portal" | Portal API down, or ad blocker | Disable ad blockers, click Try again, check the portal |
+| Red line under the title: "Data portal unreachable. Showing numbers from …" | Portal API down, or no answer within 20 seconds; the page shows the numbers saved by the last build | Check the portal. Reload the page once it is back. New builds fail until then; the site keeps the last good data. |
 | Viral data is old, no build on Monday or Thursday | `DEPLOY_HOOK_URL` missing or the hook was deleted | The Worker, Logs: look for "DEPLOY_HOOK_URL secret is not set" or "Deploy hook failed". Redo section 3, first deploy, step 5 |
 | Viral data is old, builds failing | See the build log | The Worker, Deployments, open the failed build, read the last red lines |
 | Build log ends in "Build was timed out" | Portal API slow; builds stop at 20 minutes | Retry later. If it keeps happening, send the log to the developer. The site keeps the last good data. |
-| Build fails in `build-viral-loads` | Portal API changed, or row count mismatch | Retry once. If it repeats, send the log to the developer. The site keeps the last good data. |
+| Build fails in `build-backup` or `build-viral-loads` | Portal API changed, or row count mismatch | Retry once. If it repeats, send the log to the developer. The site keeps the last good data. |
 | Build fails at the deploy step | Worker name or domain | The Worker name must equal `name` in `wrangler.toml`; `bfjia.net` must be in this Cloudflare account |
 | Numbers look odd | Data issue | Compare with the [data portal](https://portal-ui.imicroseq-dataportal.ca/explorer/environmental) |
 | Find samples says "unavailable" | A secret is missing, the key was deleted, or this month's $5 is spent | The Worker, Logs, search `ask`: `not_configured` = a secret is missing (section 10, step 3); `claude_error` with "usage limits" = the spend limit was reached (raise it or wait for next month); with "authentication" = the key is wrong or deleted (section 10, step 1); with "rate limit you configured" = `ASK_MODEL` is a model blocked in the workspace (section 10, step 1.5) |

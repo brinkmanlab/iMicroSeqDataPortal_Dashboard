@@ -1,58 +1,34 @@
 // Interactive Dashboard page: sample explorer (live) and viral loads (files from the scheduled build, js/viral.js).
 // Data quality checks are their own page (qa.html, js/qa.js), linked from the footer.
-import { gql, aliasedMany, and, isIn, dateRange, periodRange, years, months } from './api.js';
+import { gql, aliasedMany, and, isIn, periodRange } from './api.js';
 import { trimBrackets, monthKey } from './rules.js';
-import {
-  DATE_FIELD, EXPLORER_FIELDS, EXPLORER_DEFAULT_X, EXPLORER_DEFAULT_SEGMENT, EXPLORER_TOP_N, PALETTE,
-} from './config.js';
+import { EXPLORER_FIELDS, EXPLORER_DEFAULT_X, EXPLORER_DEFAULT_SEGMENT, EXPLORER_TOP_N, PALETTE } from './config.js';
 import {
   embed, panel, whenVisible, dataTable, colorScale, getParam, setParams, setFooter, linkTo, LINK_TIP, LINK_COL,
 } from './charts.js';
+import { DIMS_QUERY, readDims, countsOf, splitBy, isTime, orBackup } from './backup.js';
 import { initViral } from './viral.js';
 
-const DAY = 86400000;
-const TIME = { Year: years, 'Year-Month': months };
-const isTime = (f) => f in TIME;
 const label = (f) => EXPLORER_FIELDS[f] || f;
 
 // ─── Explorer ────────────────────────────────────────────────────────────────
 
-// Values per field, merged by name without the [ontology id]:
-// { field: [{ label, raw: [keys], n }] sorted by n }, plus date range and daily counts.
-function loadDimensions() {
-  const fields = Object.keys(EXPLORER_FIELDS).filter((f) => !isTime(f));
-  const q = `{ analysis { aggregations(aggregations_filter_themselves: true) {
-    ${fields.map((f) => `data__${f} { buckets(max: 5000) { key doc_count } }`).join('\n')}
-    data__${DATE_FIELD} { stats { min max } histogram(interval: ${DAY}) { buckets { key doc_count } } }
-  } } }`;
-  return gql(q).then(({ analysis: { aggregations: a } }) => {
-    const dims = {};
-    for (const f of fields) dims[f] = mergeBuckets(a[`data__${f}`].buckets);
-    const d = a[`data__${DATE_FIELD}`];
-    return { dims, min: d.stats.min, max: d.stats.max, daily: d.histogram.buckets.map((b) => [Number(b.key), b.doc_count]) };
-  });
-}
-
-function mergeBuckets(buckets) {
-  const by = new Map();
-  for (const b of buckets) {
-    if (b.key === '__missing__') continue;
-    const k = trimBrackets(b.key) || b.key;
-    const e = by.get(k) || { label: k, raw: [], n: 0 };
-    e.raw.push(b.key);
-    e.n += b.doc_count;
-    by.set(k, e);
-  }
-  return [...by.values()].sort((a, b) => b.n - a.n);
-}
-
 const periodDate = (f, key) => (f === 'Year' ? `${key}-01-01` : `${key}-01`);
 
-// -> rows [{ x, seg, n }] for any field pair. One request (dimensions are cached).
-async function crossTab(x, seg, dim) {
-  const periods = (f) => TIME[f](dim.min, dim.max);
-  const name = (k) => trimBrackets(k) || k;
+// Counts for any field pair: { dim, rows: [{ x, seg, n }] }, live or from the backup.
+const loadCounts = (x, seg) => orBackup(
+  async () => {
+    const dim = readDims((await gql(DIMS_QUERY)).analysis.aggregations);
+    return { dim, rows: await crossTab(x, seg, dim, (by, other) => aliasedMany(splitBy(by, dim), countsOf([other]))) };
+  },
+  async (backup) => {
+    const dim = readDims(backup.dims);
+    return { dim, rows: await crossTab(x, seg, dim, (by) => backup.by[by]) };
+  },
+);
 
+// getCounts(by, other): counts of the other field per splitBy(by) block, by alias.
+async function crossTab(x, seg, dim, getCounts) {
   // One field only: counts straight from the dimensions request.
   if (x === seg || (isTime(x) && isTime(seg))) {
     if (isTime(x)) {
@@ -64,43 +40,16 @@ async function crossTab(x, seg, dim) {
     return dim.dims[x].map((v) => ({ x: v.label, seg: label(x), n: v.n }));
   }
 
-  // Time on X: one block per period, values of the segment field inside.
-  if (isTime(x)) {
-    const ps = periods(x);
-    const res = await aliasedMany(ps.map((p, i) => ({ alias: `p${i}`, sqon: dateRange(p.start, p.end) })), `data__${seg} { buckets(max: 5000) { key doc_count } }`);
-    const rows = [];
-    ps.forEach((p, i) => {
-      for (const b of res[`p${i}`][`data__${seg}`].buckets) {
-        if (b.key !== '__missing__') rows.push({ x: periodDate(x, p.key), seg: name(b.key), n: b.doc_count });
-      }
-    });
-    return rows;
-  }
-
-  // Time as segment: one block per period, values of the X field inside.
-  if (isTime(seg)) {
-    const ps = periods(seg);
-    const res = await aliasedMany(ps.map((p, i) => ({ alias: `p${i}`, sqon: dateRange(p.start, p.end) })), `data__${x} { buckets(max: 5000) { key doc_count } }`);
-    const rows = [];
-    ps.forEach((p, i) => {
-      for (const b of res[`p${i}`][`data__${x}`].buckets) {
-        if (b.key !== '__missing__') rows.push({ x: name(b.key), seg: p.key, n: b.doc_count });
-      }
-    });
-    return rows;
-  }
-
-  // Two categories: one block per top segment value, one for all the rest ("Other").
-  const values = dim.dims[seg];
-  const top = values.slice(0, EXPLORER_TOP_N);
-  const rest = values.slice(EXPLORER_TOP_N).flatMap((v) => v.raw);
-  const blocks = top.map((v, i) => ({ alias: `s${i}`, sqon: { op: 'and', content: [isIn(seg, v.raw)] }, seg: v.label }));
-  if (rest.length) blocks.push({ alias: 'other', sqon: { op: 'and', content: [isIn(seg, rest)] }, seg: 'Other' });
-  const res = await aliasedMany(blocks, `data__${x} { buckets(max: 5000) { key doc_count } }`);
+  // Split by the time field if there is one, else by the segment field; count the other field in each block.
+  const by = isTime(x) ? x : seg;
+  const other = by === x ? seg : x;
+  const res = await getCounts(by, other);
   const rows = [];
-  for (const b of blocks) {
-    for (const k of res[b.alias][`data__${x}`].buckets) {
-      if (k.key !== '__missing__') rows.push({ x: name(k.key), seg: b.seg, n: k.doc_count });
+  for (const b of splitBy(by, dim)) {
+    for (const { key, doc_count: n } of res[b.alias][`data__${other}`].buckets) {
+      if (key === '__missing__') continue;
+      const v = trimBrackets(key) || key;
+      rows.push(by === x ? { x: periodDate(x, b.key), seg: v, n } : { x: v, seg: b.key, n });
     }
   }
   return rows;
@@ -220,8 +169,8 @@ function explorer() {
     btnPct.setAttribute('aria-pressed', String(pct));
     setParams({ x: x === EXPLORER_DEFAULT_X ? null : x, seg: seg === EXPLORER_DEFAULT_SEGMENT ? null : seg, pct: pct ? '1' : null });
     return panel(chart, async (el, stale) => {
-      const dim = await loadDimensions();
-      const shaped = shape(await crossTab(x, seg, dim), x, seg);
+      const { dim, rows } = await loadCounts(x, seg);
+      const shaped = shape(rows, x, seg);
       if (stale()) return; // a newer choice is loading
       addLinks(shaped, x, seg, dim);
       await embed(chart, explorerSpec(shaped, x, seg, pct, chart.clientWidth < 700));

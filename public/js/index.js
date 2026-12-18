@@ -1,68 +1,48 @@
 // At a Glance page. One live query feeds the hero cards, breakdown, map and cumulative
 // chart; the monthly-by-organism chart adds one more when it scrolls into view.
-import { gql, aliasedMany, and, isIn, dateRange, periodRange, months } from './api.js';
+import { gql, aliasedMany, and, isIn, periodRange } from './api.js';
 import { trimBrackets, isNull, parseCoord, monthKey } from './rules.js';
 import { DATE_FIELD, ACTIVE_DAYS, ACTIVE_COLOR, PALETTE } from './config.js';
 import { embed, panel, whenVisible, dataTable, colorScale, setFooter, slowNote, linkTo, LINK_TIP, LINK_COL, SPINNER } from './charts.js';
+import { INDEX_QUERY, indexVars, countsOf, splitBy, orBackup } from './backup.js';
 import { drawMap } from './map.js';
-
-const DAY = 86400000;
-const TODAY = Math.floor(Date.now() / DAY) * DAY; // UTC midnight: same query, same cache entry all day
-
-const SITE_SOURCE = ['data.geo_loc_latitude', 'data.geo_loc_longitude', 'data.geo_loc_name_state_province_territory'];
-const INDEX_QUERY = `query($recent: JSON) { analysis {
-  hits(first: 0) { total }
-  aggregations(aggregations_filter_themselves: true) {
-    data__geo_loc_name_site { buckets(max: 5000) { key doc_count top_hits(_source: ${JSON.stringify(SITE_SOURCE)}, size: 1) } }
-    data__organism { buckets { key doc_count } }
-    data__sample_collected_by_organisation_name { buckets { key doc_count } }
-    data__environmental_site { buckets { key doc_count } }
-    data__${DATE_FIELD} { stats { min max } histogram(interval: ${DAY}) { buckets { key doc_count } } }
-  }
-  recentHits: hits(filters: $recent, first: 0) { total }
-  recent: aggregations(filters: $recent, aggregations_filter_themselves: true) {
-    data__geo_loc_name_site { buckets(max: 5000) { key } }
-  }
-} }`;
 
 const realCount = (buckets) => new Set(buckets.filter((b) => !isNull(b.key)).map((b) => trimBrackets(b.key))).size;
 
-function loadIndex() {
-  const recent = {
-    op: 'and',
-    content: [{ op: '>=', content: { fieldName: `data.${DATE_FIELD}`, value: TODAY - ACTIVE_DAYS * DAY } }],
+const liveIndex = () => gql(INDEX_QUERY, indexVars()).then(({ analysis }) => readIndex(analysis));
+const loadIndex = () => orBackup(liveIndex, (backup) => readIndex(backup.index));
+
+// Answer to INDEX_QUERY -> what the panels need.
+function readIndex(a) {
+  const agg = a.aggregations;
+  const dates = agg[`data__${DATE_FIELD}`];
+  const active = new Set(a.recent.data__geo_loc_name_site.buckets.map((b) => b.key));
+  const siteBuckets = agg.data__geo_loc_name_site.buckets;
+  const sites = siteBuckets
+    .filter((b) => !isNull(b.key))
+    .map((b) => {
+      const rec = b.top_hits?.data || {};
+      return {
+        key: b.key, // stored value, for the portal explorer filter
+        name: trimBrackets(b.key),
+        count: b.doc_count,
+        active: active.has(b.key),
+        lat: parseCoord(rec.geo_loc_latitude, 'lat'),
+        lon: parseCoord(rec.geo_loc_longitude, 'lon'),
+        province: trimBrackets(rec.geo_loc_name_state_province_territory),
+      };
+    });
+  return {
+    total: a.hits.total,
+    recent: a.recentHits.total,
+    sites,
+    organisms: realCount(agg.data__organism.buckets),
+    sources: realCount(agg.data__sample_collected_by_organisation_name.buckets),
+    envBuckets: agg.data__environmental_site.buckets,
+    minDate: dates.stats.min,
+    maxDate: dates.stats.max,
+    daily: dates.histogram.buckets.map((b) => ({ t: Number(b.key), n: b.doc_count })),
   };
-  return gql(INDEX_QUERY, { recent }).then(({ analysis: a }) => {
-    const agg = a.aggregations;
-    const dates = agg[`data__${DATE_FIELD}`];
-    const active = new Set(a.recent.data__geo_loc_name_site.buckets.map((b) => b.key));
-    const siteBuckets = agg.data__geo_loc_name_site.buckets;
-    const sites = siteBuckets
-      .filter((b) => !isNull(b.key))
-      .map((b) => {
-        const rec = b.top_hits?.data || {};
-        return {
-          key: b.key, // stored value, for the portal explorer filter
-          name: trimBrackets(b.key),
-          count: b.doc_count,
-          active: active.has(b.key),
-          lat: parseCoord(rec.geo_loc_latitude, 'lat'),
-          lon: parseCoord(rec.geo_loc_longitude, 'lon'),
-          province: trimBrackets(rec.geo_loc_name_state_province_territory),
-        };
-      });
-    return {
-      total: a.hits.total,
-      recent: a.recentHits.total,
-      sites,
-      organisms: realCount(agg.data__organism.buckets),
-      sources: realCount(agg.data__sample_collected_by_organisation_name.buckets),
-      envBuckets: agg.data__environmental_site.buckets,
-      minDate: dates.stats.min,
-      maxDate: dates.stats.max,
-      daily: dates.histogram.buckets.map((b) => ({ t: Number(b.key), n: b.doc_count })),
-    };
-  });
 }
 
 // ─── Hero cards ──────────────────────────────────────────────────────────────
@@ -127,17 +107,23 @@ async function hero() {
 
 const monthStart = (key) => `${key}-01`;
 
-async function monthlyByOrganism(d) {
-  const ms = months(d.minDate, d.maxDate);
-  const res = await aliasedMany(
-    ms.map((m, i) => ({ alias: `m${i}`, sqon: dateRange(m.start, m.end) })),
-    'data__organism { buckets { key doc_count } }',
-  );
+const monthBlocks = (d) => splitBy('Year-Month', { min: d.minDate, max: d.maxDate });
+
+const loadMonthly = () => orBackup(
+  async () => {
+    const d = await liveIndex();
+    return monthlyByOrganism(d, await aliasedMany(monthBlocks(d), countsOf(['organism'])));
+  },
+  (backup) => monthlyByOrganism(readIndex(backup.index), backup.by['Year-Month']),
+);
+
+// res: organism counts per month, by alias.
+function monthlyByOrganism(d, res) {
   const rows = [];
   const totals = {};
   const raw = {}; // organism -> stored values, for the portal links
-  ms.forEach((m, i) => {
-    for (const b of res[`m${i}`].data__organism.buckets) {
+  monthBlocks(d).forEach((m) => {
+    for (const b of res[m.alias].data__organism.buckets) {
       const organism = b.key === '__missing__' ? 'Not recorded' : trimBrackets(b.key);
       rows.push({ month: monthStart(m.key), key: m.key, organism, n: b.doc_count });
       totals[organism] = (totals[organism] || 0) + b.doc_count;
@@ -234,15 +220,15 @@ function activity() {
   let mode = 'cumulative';
 
   const draw = () => panel(el, async (_, stale) => {
-    const d = await loadIndex();
     if (mode === 'monthly') {
-      const m = await monthlyByOrganism(d);
+      const m = await loadMonthly();
       if (stale()) return; // switched again while loading
       subtitle.textContent = 'Samples collected per month, by organism';
       await embed(el, monthlySpec(m));
       dataTable(table, [{ key: 'month', label: 'Month' }, { key: 'organism', label: 'Organism' }, { key: 'n', label: 'Samples' }, LINK_COL],
         m.rows.map((r) => ({ ...r, month: r.month.slice(0, 7) })));
     } else {
+      const d = await loadIndex();
       if (stale()) return;
       subtitle.textContent = 'Total samples collected up to each month';
       const rows = cumulativeRows(d);

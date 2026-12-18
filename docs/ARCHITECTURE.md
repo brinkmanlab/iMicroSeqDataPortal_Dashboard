@@ -10,11 +10,12 @@ Browser ── pages, JS, viral data files ──► Cloudflare static assets (f
    ├── POST /api/ask     ──► Worker ──► Turnstile check ──► Claude API (Haiku) ──► filters as JSON
    ├── POST /api/download ─► Worker ──► Turnstile check ──► portal /download ──► TSV, streamed
    └── GET  /tiles/...   ──► Worker ──► CARTO basemap (API key added here)
-Push to main, or Worker cron (Mon, Thu) ──► deploy hook ──► Workers Builds: npm test ── build viral files ── wrangler deploy
+Push to main, or Worker cron (Mon, Thu) ──► deploy hook ──► Workers Builds: npm test ── build backup and viral files ── wrangler deploy
 ```
 
 - Most data is queried live from the portal's Arranger GraphQL API through the Worker, which caches identical queries.
 - Viral loads are the exception: the API cannot average values, so a job run twice a week downloads the RT-PCR records and writes small JSON files that ship with the site.
+- If the portal is down, the home page and Sample breakdown show backup numbers saved by the same job. See [Portal down](#portal-down).
 - Find samples (on the home page, proof of concept) is the only paid service: Claude Haiku turns a question into filters. See [Find samples](#find-samples).
 - Only `/api/*` and `/tiles/*` run the Worker (`run_worker_first` in `wrangler.toml`). All other requests are free static-asset requests. No KV, D1 or R2; only the Cache API.
 
@@ -60,12 +61,26 @@ Each panel loads when it scrolls near the viewport (`whenVisible`). Identical qu
 
 If the proxy fails or has not answered after 4 s (`HEDGE_MS`), `public/js/api.js` also calls the portal API directly; the first good answer wins. The proxy request keeps running so its answer is cached (unless the visitor leaves); a direct request that loses is cancelled. If both fail: one last direct try after 0.8 s. So a slow query costs at most one extra portal request. The first answer is the only one used, so numbers don't change after they appear. Panels still loading after 2 s (`SLOW_MS`) show `SLOW_MESSAGE` and an estimated bar: ~85% full `HEDGE_MS + PORTAL_SLOW_MS` after loading started, then a slow creep to 95% (`slowNote` in `public/js/charts.js`); still with reduced motion. The footer bracket after the caching sentence follows `x-cache` (`source` in `public/js/api.js`, `sourceText` in `public/js/charts.js`): loading, live or cached copy, with the oldest fetch time on the page. Static headers (browser cache lifetimes) are in `public/_headers`.
 
+### Portal down
+
+A query with no answer after 20 s (`PORTAL_TIMEOUT_MS`) counts as failed, so a portal that hangs is treated like one that refuses. Then:
+
+| Part | Shows |
+|---|---|
+| Home page cards, map and charts; Sample breakdown (every field pair) | Backup numbers from `public/data/backup.json`, with "Data portal unreachable. Showing numbers from <date>." in red under the page title (`backupText` in `public/js/charts.js`) and the time in the footer |
+| Viral loads, Compare sites | As usual (static files); viral loads draws without portal links, after its links query fails (up to 20 s) |
+| Find samples, its download, data quality checks | An error: any filter is possible, so nothing can be saved ahead |
+
+`orBackup(live, saved)` in `public/js/backup.js` tries the portal and, if that fails, loads the backup file. From then on the page stays on the backup until it is reloaded, so nobody waits 20 s on every click. No backup file: the panel shows the portal's error, as before. Answers in the Worker's 1-hour cache still count as live, so the backup appears once those run out.
+
+`public/data/backup.json` (~1 MB, ~95 KB gzipped; a free static file) holds the raw answers to the pages' own queries: `index` (`INDEX_QUERY`), `dims` (`DIMS_QUERY`) and `by.<field>` (counts of every explorer field, per block of `splitBy(field)`). Pages and build share the query text, so they can't drift apart.
+
 ## Scheduled pipeline
 
 Cloudflare Workers Builds, connected to the repo in the Cloudflare dashboard (settings live there, not in the repo; see `docs/SOP.md`, section 3). Triggers: every push to `main`, and the Worker's cron (Mondays and Thursdays, 08:30 UTC) calling the deploy hook. Use day names in the cron: Cloudflare counts 1 as Sunday. Non-production branch builds are off. No deploy token is stored in GitHub.
 
 1. Clone `main`; Node 24 from `.nvmrc`; install dependencies from `package-lock.json`.
-2. Build command `npm run build`: `npm test`, then `npm run build:data` runs `scripts/build-viral-loads.mjs` (~10 minutes; 227,138 RT-PCR rows, paging slows from ~0.5 s to ~6 s per page partway through).
+2. Build command `npm run build`: `npm test`, then `npm run build:data` runs `scripts/build-backup.mjs` (backup numbers, 15 requests, a few seconds) and `scripts/build-viral-loads.mjs` (~10 minutes; 227,138 RT-PCR rows, paging slows from ~0.5 s to ~6 s per page partway through).
 3. Deploy command `npx wrangler deploy --env=""` (production: `--env production`).
 
 Failure behaviour: if any step fails (for example the build finds a different row count than the API reported), nothing deploys and the site keeps the previous data. The build also writes to a temporary folder and swaps it in only on success. Builds are stopped after 20 minutes, so a very slow portal API means a missed rebuild, not a broken site.
@@ -150,14 +165,16 @@ ask.js: words -> stored values (live), chips, SQON (api.js helpers), count, port
 | `public/js/viral.js` | Viral loads panel (styles are in `public/styles.css`) |
 | `public/js/config.js` | Every setting a maintainer changes |
 | `public/js/api.js` | GraphQL client, SQON helpers, aliased queries, field list |
+| `public/js/backup.js` | Home page and Sample breakdown queries, shared with the build; backup numbers when the portal is down |
 | `public/js/rules.js` | Data rules shared with the build |
 | `public/js/charts.js` | Vega config, panels, tables, URL state, footer |
 | `public/styles.css` | Global styles |
 | `public/_headers` | Browser cache headers |
-| `public/data/` | `public/data/CAN.geo.json`, `public/data/ProvinceCapitalCoords.csv`, generated `public/data/viral/` |
+| `public/data/` | `public/data/CAN.geo.json`, `public/data/ProvinceCapitalCoords.csv`, generated `public/data/viral/` and `public/data/backup.json` |
 | `cf-worker/index.ts` | Worker |
 | `cf-worker/ask.ts` | Find samples, Worker half: prompt, answer schema, Claude and Turnstile calls |
 | `scripts/build-viral-loads.mjs` | Scheduled viral build |
+| `scripts/build-backup.mjs` | Scheduled backup numbers |
 | `scripts/ask-check.mjs` | Live check of Find samples answers (costs cents) |
 | `scripts/smoothing/` | R LOESS reference scripts |
 | `wrangler.toml` | Worker name, domains, assets, `run_worker_first` |
@@ -218,4 +235,6 @@ The chunk size is a trade-off, measured cold in Nov 2026: 15 blocks took ~130 ms
 | `test/viral.test.js` | LOESS against the old implementation, series and stats merging, record parsing, PMMoV ratio, build output tree and ids, chart spec, Compare sites link |
 | `test/compare.test.js` | Compare sites: site labels, unit choice, scaling to the peak, chart spec |
 | `test/ask.test.js` | Find samples: same values query in page and Worker, schema, prompt, request checks, Claude and Turnstile calls (fake fetch), matching, chips, SQON, IDs, suggestions, download request and parameters |
+| `test/api.test.js` | Proxy and direct requests: who is asked, when, whose answer is used, the timeout; footer source text |
+| `test/backup.test.js` | Backup numbers: what the build saves, when the pages use it, the notice |
 | `test/docs.test.js` | Every relative link and backticked file path in `README.md`, `CLAUDE.md` and `docs/*.md` exists |

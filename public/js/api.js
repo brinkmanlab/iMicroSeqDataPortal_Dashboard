@@ -1,15 +1,16 @@
 // GraphQL access. Proxy first (edge-cached, compressed), portal API directly if that fails or is slow.
-import { API_PROXY, API_DIRECT, HEDGE_MS, DATE_FIELD, PORTAL_EXPLORER_URL, TOP_LEVEL_FIELDS } from './config.js';
+import { API_PROXY, API_DIRECT, HEDGE_MS, PORTAL_TIMEOUT_MS, DATE_FIELD, PORTAL_EXPLORER_URL, TOP_LEVEL_FIELDS } from './config.js';
 
 const memo = new Map(); // same query twice in one page view -> one request
 
 // Where the page's data came from, for the footer. at = when it was fetched from the portal.
-// state: 'loading', 'live' (fetched for this visit) or 'cached' (up to an hour old).
-// Several answers: one cached answer makes the page 'cached', and the oldest time counts.
+// state: 'loading', 'live' (fetched for this visit), 'cached' (up to an hour old) or 'backup' (portal down,
+// numbers from the last scheduled build: backup.js).
+// Several answers: one cached answer makes the page 'cached', one backup 'backup', and the oldest time counts.
 export const source = { state: null, at: null };
-const RANK = ['live', 'cached'];
+const RANK = ['live', 'cached', 'backup'];
 
-function setSource(state, at) {
+export function setSource(state, at) {
   if (RANK.indexOf(state) >= RANK.indexOf(source.state)) source.state = state;
   if (at && (!source.at || at < source.at)) source.at = at;
   globalThis.document?.dispatchEvent(new Event('datasource'));
@@ -32,17 +33,29 @@ async function post(url, body, signal) {
 // Proxy failed, or no answer after HEDGE_MS -> also ask the portal directly, first good answer wins.
 // A slow proxy request is left running (the Worker caches its answer); a slow direct one is cancelled.
 // Both failed -> one last try, directly.
-async function run(body) {
+async function ask(body, signal) {
   const proxy = post(API_PROXY, body);
   const early = await Promise.race([proxy.catch(() => null), wait(HEDGE_MS)]);
   if (early) return early;
-  const stop = new AbortController();
   try {
-    return await Promise.any([proxy, post(API_DIRECT, body, stop.signal)]);
+    return await Promise.any([proxy, post(API_DIRECT, body, signal)]);
   } catch {
     await wait(800);
-    return post(API_DIRECT, body);
+    return post(API_DIRECT, body, signal);
+  }
+}
+
+// ask(), but no answer after PORTAL_TIMEOUT_MS is a failure: a portal that hangs never fails by itself.
+async function run(body) {
+  const stop = new AbortController();
+  let timer;
+  const late = new Promise((_, fail) => {
+    timer = setTimeout(() => fail(new Error(`No answer from the data portal after ${PORTAL_TIMEOUT_MS / 1000} s`)), PORTAL_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([ask(body, stop.signal), late]);
   } finally {
+    clearTimeout(timer);
     stop.abort();
   }
 }
@@ -115,21 +128,26 @@ export function years(minMs, maxMs) {
 }
 
 // One query, one aliased block per period/filter: aliases(list of {alias, sqon}, inner selection).
-export function aliased(list, inner) {
+function aliasedQuery(list, inner) {
   const decl = list.map((a) => `$${a.alias}: JSON`).join(', ');
   const body = list
     .map((a) => `${a.alias}: aggregations(filters: $${a.alias}, aggregations_filter_themselves: true) { ${inner} }`)
     .join('\n');
-  const vars = Object.fromEntries(list.map((a) => [a.alias, a.sqon]));
-  return gql(`query(${decl}) { analysis { ${body} } }`, vars).then((d) => d.analysis);
+  const variables = Object.fromEntries(list.map((a) => [a.alias, a.sqon]));
+  return { query: `query(${decl}) { analysis { ${body} } }`, variables };
 }
 
 // Same, split into requests of `size` blocks so each body stays under the proxy's 64 KB limit.
-export async function aliasedMany(list, inner, size = 80) {
+export function aliasedParts(list, inner, size = 80) {
   const parts = [];
-  for (let i = 0; i < list.length; i += size) parts.push(aliased(list.slice(i, i + size), inner));
-  return Object.assign({}, ...(await Promise.all(parts)));
+  for (let i = 0; i < list.length; i += size) parts.push(aliasedQuery(list.slice(i, i + size), inner));
+  return parts;
 }
+
+const analysisOf = ({ query, variables }) => gql(query, variables).then((d) => d.analysis);
+export const aliased = (list, inner) => analysisOf(aliasedQuery(list, inner));
+export const aliasedMany = async (list, inner, size) =>
+  Object.assign({}, ...(await Promise.all(aliasedParts(list, inner, size).map(analysisOf))));
 
 // Every stored value and its count, for each field, in one query (aggregation buckets).
 // Find samples (home page) and the Worker send the same text, so they share the Worker's cache.

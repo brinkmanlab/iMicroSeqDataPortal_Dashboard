@@ -10,6 +10,11 @@ export const API_DIRECT = 'https://arranger-environmental.imicroseq-dataportal.c
 export const HEDGE_MS = 4000;
 // Typical time (ms) the portal takes to answer directly when it is slow (measured Dec 2026: 3.8-5.5 s).
 export const PORTAL_SLOW_MS = 4600;
+// No answer at all after this (ms) -> give up: the home page and Sample breakdown show the backup numbers,
+// other panels an error. A slow but working portal can take about 10 s, so keep it well above that.
+export const PORTAL_TIMEOUT_MS = 20000;
+// Backup numbers, saved by the scheduled build (scripts/build-backup.mjs).
+export const BACKUP_FILE = 'data/backup.json';
 // Still loading after this (ms) -> show this message under the spinner, with a bar below it.
 // The bar is only an estimate: ~85% full when a direct answer is expected
 // (HEDGE_MS + PORTAL_SLOW_MS after loading started), then it creeps.

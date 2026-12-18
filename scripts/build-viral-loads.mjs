@@ -271,7 +271,8 @@ export function reason(err) {
   return detail ? `${err.message}: ${detail}` : String(err?.message ?? err);
 }
 
-async function gql(query, variables) {
+// Also used by build-backup.mjs.
+export async function gql(query, variables = {}) {
   for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetch(API_DIRECT, {

@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "build": "npm test && npm run build:data",
-    "build:data": "node scripts/build-viral-loads.mjs",
+    "build:data": "node scripts/build-backup.mjs && node scripts/build-viral-loads.mjs",
     "test": "node --test \"test/*.test.js\"",
     "cf:deploy": "npm run build && wrangler deploy --env=\"\""
   },

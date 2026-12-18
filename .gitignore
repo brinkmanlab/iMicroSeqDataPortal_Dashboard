@@ -151,6 +151,10 @@ query_examples
 # Built nightly by scripts/build-viral-loads.mjs, never committed
 public/data/viral/
 
+# Built with it by scripts/build-backup.mjs, never committed
+public/data/backup.json
+public/data/backup.json.tmp
+
 # Python bytecode
 __pycache__/
 *.pyc

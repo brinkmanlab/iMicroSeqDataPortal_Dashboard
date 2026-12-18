@@ -6,7 +6,7 @@ Proof-of-concept dashboard for the [Canadian iMicroSeq Data Portal](https://imic
 
 - Hosting is **Cloudflare Workers free tier**. No paid features (KV/D1/R2 not used; Cache API only).
 - Find samples (home page) is the only paid call: Claude Haiku through the Worker, capped by a $5/month Anthropic workspace spend limit, behind Turnstile and a WAF rate limit (docs/SOP.md, section 10).
-- Data is fetched **live** from the portal GraphQL API wherever possible. Only viral loads are precomputed (Cloudflare Workers Builds, on push to main and on Mondays and Thursdays via the Worker cron and a deploy hook), because measurement values are text and can't be aggregated by the API.
+- Data is fetched **live** from the portal GraphQL API wherever possible. Viral loads and the backup numbers shown when the portal is down are precomputed (Cloudflare Workers Builds, on push to main and on Mondays and Thursdays via the Worker cron and a deploy hook), viral loads because measurement values are text and can't be aggregated by the API.
 - No domain names in code: all paths are relative. Domains live only in `wrangler.toml`.
 - Keep every existing disclaimer text on the pages word-for-word.
 - Code style: plain, minimal ("caveman") vanilla JS ES modules. No framework, no bundler, no new runtime dependencies.
@@ -19,6 +19,7 @@ Proof-of-concept dashboard for the [Canadian iMicroSeq Data Portal](https://imic
 | `cf-worker/ask.ts` | Find samples, Worker half: Claude prompt, answer schema, Claude and Turnstile calls |
 | `public/js/config.js` | Every tunable (fields, labels, colours, thresholds, API URLs) |
 | `public/js/rules.js` | Data rules shared by browser and scheduled build |
+| `public/js/backup.js` | Home page and Sample breakdown queries, shared by browser and scheduled build; `orBackup()` shows `public/data/backup.json` if the portal fails or takes over 20 s |
 | `public/js/api.js` | `gql()` (proxy; also direct if the proxy fails or is slow), SQON helpers, `aliased()`/`aliasedMany()` multi-block queries, `fieldList()` |
 | `public/js/charts.js` | Vega-Lite config, panel loading/error states, data tables, URL state, footer |
 | `public/js/index.js`, `public/js/map.js` | At a Glance page |
@@ -29,6 +30,7 @@ Proof-of-concept dashboard for the [Canadian iMicroSeq Data Portal](https://imic
 | `public/js/ask.js` | Find samples (proof of concept), on the home page after Samples Captured Over Time: a question becomes portal filters via Claude Haiku, with a download of every matching sample |
 | `scripts/ask-check.mjs` | Live check of Find samples answers (~30 Claude calls, costs cents) |
 | `scripts/build-viral-loads.mjs` | Nightly build of `public/data/viral/` (gitignored) |
+| `scripts/build-backup.mjs` | Same build: `public/data/backup.json` (gitignored) |
 | `test/` | `node:test` unit tests, including a docs path check |
 
 ## Commands

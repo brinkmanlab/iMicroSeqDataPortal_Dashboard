@@ -155,6 +155,18 @@ body {
   text-align: center;
 }
 
+/* Data portal down: the page shows backup numbers, with their date (empty otherwise) */
+.backup-notice {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #b42318;
+}
+.backup-notice:empty {
+  display: none;
+}
+
 /* --- Hero summary cards (3-column grid) --- */
 .hero-cards {
   display: grid;
