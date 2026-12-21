@@ -480,7 +480,7 @@ function markup() {
         <p class="viral-range-note" id="viral-range-note" role="status" hidden></p>
         <div class="viral-chart-toggles">
           ${toggle('viral-show-line', 'Show line between points', false)}
-          ${toggle('viral-loess-full-series', 'Full-series LOESS', true)}
+          ${toggle('viral-loess-full-series', 'Full-series LOESS', false)}
           ${toggle('viral-log', 'Log scale', false)}
           <label class="viral-span-field"><span>LOESS span</span>
             <input type="number" id="viral-span" class="viral-date-cal-input viral-span-input"
@@ -495,7 +495,7 @@ function markup() {
     <div class="viral-chart-wrap">
       <div id="viral-load-chart" class="viral-load-chart"></div>
       <p class="explore-subtitle viral-load-smoothing-note" id="viral-smoothing-note">
-        The solid gray trend line is LOESS-smoothed (polynomial degree ${LOESS_DEGREE}, span <span id="viral-span-shown">${LOESS_SPAN}</span>).<br>By default it fits across all data matching your filters. Turn off Full-series LOESS to smooth only across the visible date window.
+        The solid gray trend line is LOESS-smoothed (polynomial degree ${LOESS_DEGREE}, span <span id="viral-span-shown">${LOESS_SPAN}</span>).<br>By default it smooths only across the visible date window. Turn on Full-series LOESS to fit across all data matching your filters.
       </p>
     </div>
     <div id="viral-table"></div>

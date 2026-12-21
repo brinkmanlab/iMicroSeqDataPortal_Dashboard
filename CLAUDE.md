@@ -10,6 +10,8 @@ Proof-of-concept dashboard for the [Canadian iMicroSeq Data Portal](https://imic
 - No domain names in code: all paths are relative. Domains live only in `wrangler.toml`.
 - Keep every existing disclaimer text on the pages word-for-word.
 - Code style: plain, minimal ("caveman") vanilla JS ES modules. No framework, no bundler, no new runtime dependencies.
+- Other public text (every page except where stated otherwise, such as `/analysis`) is concise and written for a general audience with limited scientific knowledge.
+- Analyses (`/analysis` page text, `public/analysis/index.json` entries, and the README, PLAN, PEAKS and any later write-up under analysis/) are written in concise scientific style, as in a journal article: Summary, Methods, Results, Limitations, References; past tense for methods and results; exact quantities with units, n and 95% intervals where available; descriptive headings; no conversational phrasing, second person or rhetorical questions.
 
 ## Layout
 
@@ -27,6 +29,9 @@ Proof-of-concept dashboard for the [Canadian iMicroSeq Data Portal](https://imic
 | `public/qa.html`, `public/js/qa.js` | Data quality checks page (not in the menu; linked from the dashboard footer) |
 | `public/beta.html` | Beta page at `/beta` (linked from no page): empty for now; old `#ask` and compare links redirect |
 | `public/compare.html`, `public/js/compare.js` | Compare sites at `/compare`: viral load trends at up to 15 sites, each as % of its own peak; linked from viral loads |
+| `public/analysis.html`, `public/js/analysis.js` | Analyses at `/analysis` (linked from no page): list from `public/analysis/index.json`, `?a=<id>` loads `public/js/analysis-<id>.js` with its committed results file |
+| `public/js/analysis-loess-span.js` | LOESS span analysis page part: every number from `public/analysis/loess-span/results.json` and `public/analysis/loess-span/peaks.json` |
+| `analysis/loess-span/` | LOESS span analysis, run by hand, never in the build: `analysis/loess-span/snapshot.mjs` (freeze data), `analysis/loess-span/run.mjs` (results), `analysis/loess-span/run-window.mjs` (post hoc, 12-month display windows), `analysis/loess-span/lib.mjs` (smoothers), `analysis/loess-span/peaks.mjs` (check against clinical peaks, rules in `analysis/loess-span/PEAKS.md`), `analysis/loess-span/README.md` |
 | `public/js/ask.js` | Find samples (proof of concept), on the home page after Samples Captured Over Time: a question becomes portal filters via Claude Haiku, with a download of every matching sample |
 | `scripts/ask-check.mjs` | Live check of Find samples answers (~30 Claude calls, costs cents) |
 | `scripts/build-viral-loads.mjs` | Nightly build of `public/data/viral/` (gitignored) |

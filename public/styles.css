@@ -1667,6 +1667,183 @@ a {
   margin: 0.25rem 0;
 }
 
+/* --- Analyses page (analysis.html; js/analysis.js and js/analysis-<id>.js) --- */
+/* List of analyses: one card each, the chosen one outlined */
+.analysis-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: 1rem;
+  margin: 0 auto 1.75rem;
+  text-align: left;
+}
+
+.analysis-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1rem 1.25rem;
+  background: #ffffff;
+  border: 1px solid #e1e4ee;
+  border-radius: 12px;
+  color: #4b5563;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.analysis-card strong {
+  color: #111827;
+  font-size: 0.95rem;
+}
+
+.analysis-card:hover,
+.analysis-card[aria-current='page'] {
+  border-color: #4a63e7;
+}
+
+.analysis-card-date {
+  color: #9ca3af;
+  font-size: 0.78rem;
+}
+
+/* Short answer tiles: hero cards with a longer sentence under the value */
+.hero-cards.analysis-tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.analysis-tile-sub {
+  font-size: 0.8rem;
+  color: #6b7280;
+  line-height: 1.35;
+}
+
+.analysis-controls {
+  margin-bottom: 1rem;
+}
+
+/* Long series names: the menu keeps its width and the names are cut, never wider than the panel */
+.analysis-series-select {
+  width: min(560px, 100%);
+}
+
+.analysis-series-select select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.analysis-chart {
+  width: 100%;
+  min-width: 0;
+  min-height: 240px;
+}
+
+/* Two charts side by side when wide, stacked when narrow */
+.analysis-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: 1.5rem;
+}
+
+.analysis-text,
+.analysis-method p {
+  max-width: 820px;
+  margin: 1rem auto 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: #374151;
+  text-align: left;
+}
+
+.analysis-h3 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.analysis-note,
+.analysis-foot {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  color: #9ca3af;
+}
+
+/* Tables shown open (the data tables under charts stay folded) */
+.analysis-table-wrap {
+  max-width: 980px;
+  margin: 0.75rem auto 0;
+  overflow-x: auto;
+  border: 1px solid #e1e4ee;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.analysis-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.analysis-table th,
+.analysis-table td {
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid #eceef3;
+}
+
+.analysis-table th {
+  background: #f4f6fb;
+  font-weight: 600;
+}
+
+.analysis-table .num {
+  text-align: right;
+}
+
+.analysis-table tr.analysis-few td {
+  color: #9ca3af;
+}
+
+.analysis-table tr.analysis-base td {
+  background: #f7f8fc;
+}
+
+/* Current default not among the closest spans (clinical peaks table) */
+.analysis-table tr.analysis-flag td {
+  background: #fdf0e9;
+}
+
+.analysis-text ul {
+  margin: 0.25rem 0 0.75rem;
+  padding-left: 1.25rem;
+}
+
+/* Reference list on analysis pages */
+.analysis-refs {
+  font-size: 0.85rem;
+  padding-left: 1.5rem;
+}
+
+.analysis-text li {
+  margin: 0.25rem 0;
+}
+
+.analysis-table tr.analysis-pass td {
+  background: #e3e8fc;
+  font-weight: 600;
+}
+
+@media (max-width: 960px) {
+  .hero-cards.analysis-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .hero-cards.analysis-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* --- Responsive: fewer columns on small screens --- */
 @media (max-width: 960px) {
   .hero-cards {

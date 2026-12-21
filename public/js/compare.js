@@ -153,7 +153,7 @@ function markup() {
         <div class="viral-chart-toggles">
           ${toggle('compare-scale', '% of each site\'s peak', true)}
           ${toggle('compare-points', 'Show data points', false)}
-          ${toggle('compare-full', 'Full-series LOESS', false)}
+          ${toggle('compare-full', 'Full-series LOESS', true)}
           ${toggle('compare-log', 'Log scale', false)}
           <label class="viral-span-field"><span>LOESS span</span>
             <input type="number" id="compare-span" class="viral-date-cal-input viral-span-input"
