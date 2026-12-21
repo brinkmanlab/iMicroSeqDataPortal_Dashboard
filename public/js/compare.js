@@ -2,7 +2,7 @@
 // with different units, labs and levels share one y axis (% of site peak).
 // Data: the scheduled build's site files in data/viral/ (scripts/build-viral-loads.mjs); nothing extra is built.
 // Browser globals are only touched inside functions and in the last lines, so the pure helpers import fine in Node.
-import { PALETTE, LOESS_SPAN, LOESS_SPAN_MIN, LOESS_SPAN_MAX, COMPARE_MAX_SITES } from './config.js';
+import { PALETTE, COMPARE_LOESS_SPAN, LOESS_SPAN_MIN, LOESS_SPAN_MAX, COMPARE_MAX_SITES } from './config.js';
 import { BLANK } from './rules.js';
 import {
   BASE, ALL, PRESETS, toggle, fillSelect, getJSON, siteSeries, bestUnit, withTrend, parseSpan, rangeStart, pickOrganism, label, siteText,
@@ -45,7 +45,7 @@ export function siteList(idx, now = Date.now()) {
 // in the window, so the trend peaks at 100. raw: not multiplied. LOESS is linear in y, so scaling after the
 // fit gives the same curve as scaling the data first.
 // peak is null when the window has no data; rows is empty when the trend is 0 throughout (nothing to scale).
-export function scaleToPeak(series, { from, to, span = LOESS_SPAN, full = true, raw = false }) {
+export function scaleToPeak(series, { from, to, span = COMPARE_LOESS_SPAN, full = true, raw = false }) {
   const visible = series.filter((d) => d.date >= from && d.date <= to);
   if (!visible.length) return { peak: null, rows: [] };
   const fitted = withTrend(visible, full ? series : visible, span);
@@ -153,11 +153,11 @@ function markup() {
         <div class="viral-chart-toggles">
           ${toggle('compare-scale', '% of each site\'s peak', true)}
           ${toggle('compare-points', 'Show data points', false)}
-          ${toggle('compare-full', 'Full-series LOESS', true)}
+          ${toggle('compare-full', 'Full-series LOESS', false)}
           ${toggle('compare-log', 'Log scale', false)}
           <label class="viral-span-field"><span>LOESS span</span>
             <input type="number" id="compare-span" class="viral-date-cal-input viral-span-input"
-              min="${LOESS_SPAN_MIN}" max="${LOESS_SPAN_MAX}" step="0.05" value="${LOESS_SPAN}" /></label>
+              min="${LOESS_SPAN_MIN}" max="${LOESS_SPAN_MAX}" step="0.05" value="${COMPARE_LOESS_SPAN}" /></label>
         </div>
       </div>
     </div>
@@ -168,7 +168,7 @@ function markup() {
       <div id="compare-chart" class="viral-load-chart"></div>
     </div>
     <p class="explore-subtitle viral-load-smoothing-note">
-      Each line is one site's LOESS trend (polynomial degree 2, span <span id="compare-span-shown">${LOESS_SPAN}</span>), divided by that site's highest trend value between From and To, so 100% is each site's own peak.
+      Each line is one site's LOESS trend (polynomial degree 2, span <span id="compare-span-shown">${COMPARE_LOESS_SPAN}</span>), divided by that site's highest trend value between From and To, so 100% is each site's own peak.
       Lines compare timing and shape, not size: 100% at one site can be less virus than 20% at another.<br>
       Scaling removes the measurement unit (each site uses its unit with the most dates), but not differences in lab methods, gene targets or sampling between sites.
       Log scale shows fold change. Click a site in the legend to highlight it.
@@ -300,7 +300,7 @@ function compareSites(rootEl) {
     const withData = per.filter((p) => p.series.length).length;
     rangeNote($('compare-range-note'), win, dates, withData === 1 ? 'This site has' : 'These sites have');
 
-    const span = st.span ?? LOESS_SPAN;
+    const span = st.span ?? COMPARE_LOESS_SPAN;
     $('compare-span').value = span;
     $('compare-span-shown').textContent = span;
     const rows = [];
@@ -362,7 +362,7 @@ function compareSites(rootEl) {
       sites: st.ids.join(',') || null,
       from: custom ? from : null,
       to: custom ? to : null,
-      span: st.span == null || st.span === LOESS_SPAN ? null : st.span,
+      span: st.span == null || st.span === COMPARE_LOESS_SPAN ? null : st.span,
       log: st.log ? '1' : null,
       raw: st.raw ? '1' : null,
     });

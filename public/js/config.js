@@ -143,6 +143,7 @@ export const PMMOV = 'Pepper mild mottle virus';
 export const VIRAL_UNIT = 'copies per mililiter (C/ml)';
 export const LOESS_SPAN = 0.2; // default for one site; viewers can change it on the page within the range below
 export const LOESS_SPAN_AREA = 0.1; // default when several sites are combined (city or site "All")
+export const COMPARE_LOESS_SPAN = 0.15; // default on Compare sites (compare.html)
 export const LOESS_SPAN_MIN = 0.05;
 export const LOESS_SPAN_MAX = 1;
 // Compare sites (compare.html): sites shown first, by site name. Names not in the data are skipped.
