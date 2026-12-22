@@ -2,6 +2,8 @@
 
 Pre-specified plan: [PLAN.md](PLAN.md). Clinical comparison: [PEAKS.md](PEAKS.md). Results page: `/analysis` ([public/analysis.html](../../public/analysis.html), [public/js/analysis-loess-span.js](../../public/js/analysis-loess-span.js)). All figures on the page are read from `public/analysis/loess-span/results.json` and `public/analysis/loess-span/peaks.json`.
 
+For extraction of wave characteristics (onset, peak date, duration), this analysis is superseded by [../wave-characteristics/README.md](../wave-characteristics/README.md).
+
 ## Summary
 
 **Objective.** To select the LOESS span of the dashboard's viral load trend lines by out-of-sample prediction error rather than visual judgement, and to test whether an alternative smoother performed better.

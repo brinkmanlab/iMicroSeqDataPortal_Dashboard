@@ -146,6 +146,10 @@ export const LOESS_SPAN_AREA = 0.1; // default when several sites are combined (
 export const COMPARE_LOESS_SPAN = 0.15; // default on Compare sites (compare.html)
 export const LOESS_SPAN_MIN = 0.05;
 export const LOESS_SPAN_MAX = 1;
+// Beta graphs (beta.html): smoothing window in days, the same for every site (from the wave characteristics analysis).
+export const WAVE_WINDOW = 196;
+export const WAVE_WINDOW_MIN = 28;
+export const WAVE_WINDOW_MAX = 365;
 // Compare sites (compare.html): sites shown first, by site name. Names not in the data are skipped.
 // The viral loads "Compare" link puts the site on screen first, then these.
 // Most sites on one chart. Past the 8 PALETTE colours, sites reuse them with dashed lines.

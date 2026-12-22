@@ -37,7 +37,7 @@ const SEED = 20261221;
 const ENTRY = {
   id: 'loess-span',
   title: 'Selection of the LOESS span for wastewater viral load trend lines',
-  summary: 'Blocked cross-validation of LOESS spans and fixed windows across all viral load series, with simulated peak timing, end-point revision, alternative smoothers and comparison with clinical laboratory peaks.',
+  summary: 'Choice of how strongly the trend lines are smoothed. The LOESS span was chosen by how well each trend predicted samples it had not seen, and checked against simulated and clinical peaks.',
 };
 
 export const METHODS = {

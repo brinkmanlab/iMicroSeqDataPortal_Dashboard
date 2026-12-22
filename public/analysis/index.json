@@ -1,8 +1,15 @@
 [
   {
+    "id": "wave-characteristics",
+    "title": "Recovery of epidemic wave characteristics from wastewater viral load series",
+    "summary": "Test of whether the trend lines date epidemic waves correctly, and in the same way at every site. LOESS and nine alternative smoothers were compared on simulated series with known waves and checked on observed series, with worked examples.",
+    "dataAsOf": "2026-11-15T17:03:43.439Z",
+    "ranAt": "2026-12-22T04:01:22.428Z"
+  },
+  {
     "id": "loess-span",
     "title": "Selection of the LOESS span for wastewater viral load trend lines",
-    "summary": "Blocked cross-validation of LOESS spans and fixed windows across all viral load series, with simulated peak timing, end-point revision, alternative smoothers and comparison with clinical laboratory peaks.",
+    "summary": "Choice of how strongly the trend lines are smoothed. The LOESS span was chosen by how well each trend predicted samples it had not seen, and checked against simulated and clinical peaks.",
     "dataAsOf": "2026-11-15T17:03:43.439Z",
     "ranAt": "2026-12-21T12:52:35.608Z"
   }

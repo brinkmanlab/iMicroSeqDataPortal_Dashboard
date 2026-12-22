@@ -3,8 +3,9 @@
 // Browser globals are only touched inside functions, so the pure helpers import fine in Node.
 import {
   SARS2, PMMOV, LOESS_SPAN, LOESS_SPAN_AREA, LOESS_SPAN_MIN, LOESS_SPAN_MAX, VIRAL_ASSAY, VIRAL_UNIT, ACTIVE_DAYS, HISTORIC_SUFFIX, COMPARE_SITES,
-  COMPARE_MAX_SITES,
+  COMPARE_MAX_SITES, WAVE_WINDOW, WAVE_WINDOW_MIN, WAVE_WINDOW_MAX,
 } from './config.js';
+import { windowTrend, wavePeaks, parseWindow, EDGE_DAYS } from './waves.js';
 import { meanSem, mergeStat, trimBrackets, viralOrganism, BLANK, blankName } from './rules.js';
 import { gql, and, or, isIn, dateRange } from './api.js';
 import {
@@ -433,6 +434,50 @@ export function viralSpec(rows, { unit, yTitle, showLine, log, single, norm, nar
   };
 }
 
+// Beta graph (beta.html): viralSpec's chart plus the days too recent to date a peak (shaded), the dashboard's own
+// trend to compare with (rows' valueOld, dashed) and a diamond per wave peak (hollow: not sure).
+export const OLD_TREND = 'Dashboard trend today';
+export function betaSpec(spec, { peaks, recent, old }) {
+  const [, , trend] = spec.layer;
+  const { x, y } = trend.encoding;
+  const hover = spec.layer.pop();
+  if (recent) {
+    spec.layer.unshift({
+      data: { values: [recent] },
+      mark: { type: 'rect', color: '#64748b', opacity: 0.1 },
+      encoding: { x: { ...x, field: 'from' }, x2: { field: 'to', timeUnit: 'utcyearmonthdate' } },
+    });
+  }
+  if (old) {
+    const dash = trend.encoding.strokeDash;
+    dash.scale = { domain: [TREND, OLD_TREND], range: [[1, 0], [5, 4]] };
+    dash.legend = { ...dash.legend, symbolStrokeWidth: 2 };
+    spec.layer.push({
+      mark: { type: 'line', interpolate: 'monotone', strokeWidth: 2, color: '#4b5563' },
+      encoding: { x, y: { ...y, field: 'valueOld' }, strokeDash: { ...dash, field: 'oldType' } },
+    });
+    hover.encoding.tooltip.splice(-1, 0, { field: 'valueOld', type: 'quantitative', title: OLD_TREND, format: '.4~g' });
+  }
+  if (peaks.length) {
+    const at = { x, y: { ...y, field: 'height' } };
+    spec.layer.push(
+      {
+        data: { values: peaks },
+        mark: { type: 'point', shape: 'diamond', size: 170, filled: true, stroke: '#1f2933', strokeWidth: 2, opacity: 1 },
+        encoding: { ...at, fill: { condition: { test: 'datum.sure', value: '#1f2933' }, value: '#ffffff' } },
+      },
+      {
+        data: { values: peaks },
+        mark: { type: 'text', dy: -16, fontSize: 12, fontWeight: 600, color: '#1f2933', stroke: '#ffffff', strokeWidth: 3, strokeOpacity: 0.85 },
+        encoding: { ...at, text: { field: 'text' } },
+      },
+      { data: { values: peaks }, mark: { type: 'text', dy: -16, fontSize: 12, fontWeight: 600, color: '#1f2933' }, encoding: { ...at, text: { field: 'text' } } },
+    );
+  }
+  spec.layer.push(hover);
+  return spec;
+}
+
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 const SELECTS = [
@@ -452,11 +497,23 @@ export function toggle(id, text, checked) {
 const select = ([key, text]) =>
   `<label class="field-select viral-field-select"><span class="label">${text}</span><select id="viral-${key}"></select></label>`;
 
-function markup() {
+// Beta graphs: how much to smooth, in days (both graphs; id prefix viral or compare).
+export const windowField = (id) => `<label class="viral-span-field"><span>Smoothing window (days)</span>
+  <input type="number" id="${id}-window" class="viral-date-cal-input viral-span-input"
+    min="${WAVE_WINDOW_MIN}" max="${WAVE_WINDOW_MAX}" step="7" value="${WAVE_WINDOW}" /></label>`;
+
+const BETA_NOTE = `
+  The solid gray line is the trend. Each point on it is worked out from the samples in the <span id="viral-window-shown">${WAVE_WINDOW}</span> days around it, and the closest samples count most. The number of days is the same for every site and virus.<br>
+  It is fitted on a log scale, so one very high value can't pull it up. This also makes it run below the average of the points.<br>
+  <span id="viral-peak-note"></span>`;
+const PEAK_NOTE = `◆ marks the peak of a wave: at least double the level before and after it. ◇ is a less certain peak, which a second method did not find. Peaks are not marked in the first or last ${EDGE_DAYS} days of data (the most recent are shaded) or near gaps in sampling: there is too little data to date them.`;
+const NO_PEAK_NOTE = 'Peaks are only marked for a single site. This method has not been tested on several sites combined.';
+
+function markup(beta) {
   return `
   <header class="explore-header">
     <div class="explore-kicker">
-      <span class="explore-badge">Viral Loads</span>
+      <span class="explore-badge">${beta ? 'Beta' : 'Viral Loads'}</span>
       <h2 class="explore-kicker-text">Trends over time</h2>
     </div>
     <p class="explore-subtitle">See how the portal captures viral load data over time using RT-PCR (reverse transcription polymerase chain reaction) measurements.</p>
@@ -480,22 +537,23 @@ function markup() {
         <p class="viral-range-note" id="viral-range-note" role="status" hidden></p>
         <div class="viral-chart-toggles">
           ${toggle('viral-show-line', 'Show line between points', false)}
-          ${toggle('viral-loess-full-series', 'Full-series LOESS', false)}
+          ${beta ? toggle('viral-peaks', 'Mark wave peaks', true) + toggle('viral-old', 'Show the dashboard\'s trend too', false)
+            : toggle('viral-loess-full-series', 'Full-series LOESS', false)}
           ${toggle('viral-log', 'Log scale', false)}
-          <label class="viral-span-field"><span>LOESS span</span>
+          ${beta ? windowField('viral') : `<label class="viral-span-field"><span>LOESS span</span>
             <input type="number" id="viral-span" class="viral-date-cal-input viral-span-input"
-              min="${LOESS_SPAN_MIN}" max="${LOESS_SPAN_MAX}" step="0.05" value="${LOESS_SPAN}" /></label>
+              min="${LOESS_SPAN_MIN}" max="${LOESS_SPAN_MAX}" step="0.05" value="${LOESS_SPAN}" /></label>`}
         </div>
         <p class="viral-assay-note" id="viral-norm-note" hidden></p>
       </div>
-      <a class="viral-compare-link" id="viral-compare" href="compare.html">Compare multiple sites here →</a>
+      ${beta ? '' : '<a class="viral-compare-link" id="viral-compare" href="compare.html">Compare multiple sites here →</a>'}
     </div>
     <p class="viral-notice" id="viral-notice" role="status" hidden></p>
     <p id="viral-all-filter-warning" class="viral-all-filter-warning explore-subtitle" hidden aria-live="polite"></p>
     <div class="viral-chart-wrap">
       <div id="viral-load-chart" class="viral-load-chart"></div>
       <p class="explore-subtitle viral-load-smoothing-note" id="viral-smoothing-note">
-        The solid gray trend line is LOESS-smoothed (polynomial degree ${LOESS_DEGREE}, span <span id="viral-span-shown">${LOESS_SPAN}</span>).<br>By default it smooths only across the visible date window. Turn on Full-series LOESS to fit across all data matching your filters.
+        ${beta ? BETA_NOTE : `The solid gray trend line is LOESS-smoothed (polynomial degree ${LOESS_DEGREE}, span <span id="viral-span-shown">${LOESS_SPAN}</span>).<br>By default it smooths only across the visible date window. Turn on Full-series LOESS to fit across all data matching your filters.`}
       </p>
     </div>
     <div id="viral-table"></div>
@@ -538,8 +596,9 @@ export function fillSelect(el, options, value, withAll) {
   el.value = value;
 }
 
-export function initViral(rootEl) {
-  rootEl.innerHTML = markup();
+// beta: the version on beta.html, with the trend and wave peaks of waves.js.
+export function initViral(rootEl, { beta = false } = {}) {
+  rootEl.innerHTML = markup(beta);
   const $ = (id) => rootEl.querySelector(`#${id}`);
   const chartEl = $('viral-load-chart');
   const note = $('viral-smoothing-note');
@@ -552,7 +611,7 @@ export function initViral(rootEl) {
   let snapped = null; // { from, to } on screen after a snap
   const linkKeys = portalKeys().catch((err) => { console.error(err); return null; }); // null: chart without links
   // Wanted selections (resolved against the index on every update) and options.
-  const st = { province: null, city: null, site: null, organism: null, gene: null, unit: null, from: null, to: null, norm: false, log: false, span: null };
+  const st = { province: null, city: null, site: null, organism: null, gene: null, unit: null, from: null, to: null, norm: false, log: false, span: null, window: null };
 
   const getFile = (p) => {
     if (!files.has(p)) {
@@ -626,22 +685,29 @@ export function initViral(rootEl) {
     snapped = win.snapped ? { from, to } : null;
     syncDates(dates, from, to);
     rangeNote($('viral-range-note'), win, dates, 'This selection has');
-    const compare = $('viral-compare');
-    compare.href = compareHref(idx, r.sel, st); // st.from, st.to: only dates the viewer chose (other sites' data may go further)
-    compare.textContent = r.single ? 'Compare this site with others →' : 'Compare multiple sites here →';
+    if (!beta) {
+      const compare = $('viral-compare');
+      compare.href = compareHref(idx, r.sel, st); // st.from, st.to: only dates the viewer chose (other sites' data may go further)
+      compare.textContent = r.single ? 'Compare this site with others →' : 'Compare multiple sites here →';
+    }
 
     const visible = series.filter((d) => d.date >= from && d.date <= to);
     const spanDefault = r.single ? LOESS_SPAN : LOESS_SPAN_AREA;
     const span = st.span ?? spanDefault;
-    $('viral-span').value = span;
-    $('viral-span-shown').textContent = span;
+    const days = st.window ?? WAVE_WINDOW;
+    for (const [id, v] of beta ? [['viral-window', days]] : [['viral-span', span]]) {
+      $(id).value = v;
+      $(`${id}-shown`).textContent = v;
+    }
     const links = new Map(); // date -> portal link
     for (const d of keys ? visible : []) {
       const f = dateFilter(keys, r.place, { organism, gene: gene === ALL ? null : gene, unit }, d.date);
       if (f) links.set(d.date, linkTo(f, "Click to browse this date's samples and see their sources ↗"));
     }
-    const rows = withTrend(visible, $('viral-loess-full-series').checked ? series : visible, span)
-      .map((d) => ({ ...d, ...(links.get(d.date) ?? linkTo(null)) }));
+    const old = beta && $('viral-old').checked;
+    const oldRows = old ? withTrend(visible, visible, spanDefault) : []; // as the dashboard draws it by default
+    const rows = (beta ? windowTrend(visible, series, days) : withTrend(visible, $('viral-loess-full-series').checked ? series : visible, span))
+      .map((d, i) => ({ ...d, ...(links.get(d.date) ?? linkTo(null)), ...(old && { valueOld: oldRows[i].valueSmooth, oldType: OLD_TREND }) }));
     const unitLabel = label(unit);
     const narrow = chartEl.clientWidth < 600;
     view?.finalize();
@@ -659,6 +725,18 @@ export function initViral(rootEl) {
         to,
         height: 'container', // styles.css: on wide screens as tall as the choices column
       });
+      if (beta) {
+        $('viral-peaks').disabled = !r.single;
+        $('viral-peak-note').textContent = r.single ? PEAK_NOTE : NO_PEAK_NOTE;
+        const last = dates[dates.length - 1];
+        const edge = new Date(Date.parse(last) - EDGE_DAYS * DAY).toISOString().slice(0, 10);
+        const marks = r.single && $('viral-peaks').checked;
+        betaSpec(spec, {
+          old,
+          peaks: marks ? wavePeaks(series, days).filter((p) => p.date >= from && p.date <= to).map((p) => ({ ...p, text: dayText(p.date) })) : [],
+          recent: marks && to > edge ? { from: edge > from ? edge : from, to: last < to ? last : to } : null,
+        });
+      }
       try {
         const res = await embed(chartEl, spec);
         if (token !== seq) return res.view.finalize(); // a newer update owns the chart
@@ -697,7 +775,7 @@ export function initViral(rootEl) {
       to: custom ? to : null,
       norm_pmmov: st.norm ? '1' : null, // kept while browsing selections without PMMoV
       log: st.log ? '1' : null,
-      span: st.span == null || st.span === spanDefault ? null : st.span,
+      ...(beta ? { window: st.window === WAVE_WINDOW ? null : st.window } : { span: st.span == null || st.span === spanDefault ? null : st.span }),
     });
   }
 
@@ -732,10 +810,11 @@ export function initViral(rootEl) {
       update();
     }));
     $('viral-show-line').addEventListener('change', update);
-    $('viral-loess-full-series').addEventListener('change', update);
+    for (const id of beta ? ['viral-peaks', 'viral-old'] : ['viral-loess-full-series']) $(id).addEventListener('change', update);
     $('viral-log').addEventListener('change', (e) => { st.log = e.target.checked; update(); });
     // 'change' fires on Enter or leaving the box, not on every keystroke. Not a number: back to the current span.
-    $('viral-span').addEventListener('change', (e) => { st.span = parseSpan(e.target.value) ?? st.span; update(); });
+    if (beta) $('viral-window').addEventListener('change', (e) => { st.window = parseWindow(e.target.value, WAVE_WINDOW_MIN, WAVE_WINDOW_MAX) ?? st.window; update(); });
+    else $('viral-span').addEventListener('change', (e) => { st.span = parseSpan(e.target.value) ?? st.span; update(); });
   }
 
   function setup(loaded) {
@@ -745,6 +824,9 @@ export function initViral(rootEl) {
     st.norm = getParam('norm_pmmov') === '1';
     st.log = getParam('log') === '1';
     st.span = parseSpan(getParam('span'));
+    st.window = parseWindow(getParam('window'), WAVE_WINDOW_MIN, WAVE_WINDOW_MAX);
+    // Beta starts at one site, where peaks are marked (the dashboard starts at a province).
+    if (beta && !st.province && !st.site) st.site = COMPARE_SITES.find((n) => loaded.lookup[n]) ?? null;
     // ?site=<name> alone (links from the map): find its province and city.
     const wantSite = st.site;
     if (wantSite && !st.province && loaded.lookup[wantSite]) [st.province, st.city] = loaded.lookup[wantSite];

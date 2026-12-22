@@ -105,14 +105,14 @@ test('seriesNames: gene and unit only when needed to tell series apart; keys are
 test('siteSentence: says whether the default is in the zone, and warns when the smallest spans use too few points', () => {
   const spans = [0.05, 0.1, 0.2, 0.3];
   const inZ = siteSentence(S({ best: 0.1, inZone: [0, 1, 1, 0] }), spans, { site: 0.2, combined: 0.1 });
-  assert.match(inZ, /^n = 100 sampling dates/);
+  assert.match(inZ, /^This series has 100 sampling dates/);
   assert.match(inZ, /spans 0.1 to 0.2 were within 1 SE of the minimum/);
-  assert.match(inZ, /single-site default \(0.2\) lay within this range/);
+  assert.match(inZ, /single-site default \(0.2\) lies within this range/);
   assert.doesNotMatch(inZ, /unstable/); // 100 dates: 0.05 -> 5 points
   const out = siteSentence(S({ kind: 'combined', best: 0.3, inZone: [0, 0, 0, 1], dates: 60 }), spans, { site: 0.2, combined: 0.1 });
-  assert.match(out, /no other span was within 1 SE of the minimum/);
-  assert.match(out, /combined-series default \(0.1\) lay outside/);
-  assert.match(out, /At span 0.05, each local fit used 3 neighbours/);
+  assert.match(out, /no other span came within 1 SE of it/);
+  assert.match(out, /combined-series default \(0.1\) lies outside/);
+  assert.match(out, /At span 0.05, each point of the trend is fitted to only 3 samples/);
 });
 
 test('median, pct, signed', () => {
@@ -201,14 +201,14 @@ test('clinical page helpers: rows, steadiest window, sentence and lead text', ()
   assert.equal(rows[1].lead14, 5);
   assert.equal(bestWindow(r).value, 56); // a window with no peak (null) never wins
   const s = clinicalSentence(r, 0.2, [0.1, 0.2, 0.6]);
-  assert.match(s, /^RSV \(n = 4 season peaks, 2 series\)\. Most consistent: spans 0\.1 to 0\.2; default 0\.2 within this group\./);
-  assert.match(s, /MAD 8 d \(95% CI 1–9\), median offset −12 d, no local maximum in 25% of pairs/);
+  assert.match(s, /^RSV \(n = 4 season peaks, 2 series\)\. Most consistent interval: spans 0\.1 to 0\.2; the default, 0\.2, is in this group\./);
+  assert.match(s, /MAD 8 d \(95% CI 1–9\), median interval −12 d, no nearby peak in 25% of pairs/);
   assert.match(s, /fixed window: 56 d \(MAD 7 d\)/);
   const out = clinicalSentence({ ...r, currentSteady: false, steadyGroup: [0.1] }, 0.6, [0.1, 0.2, 0.6]);
-  assert.match(out, /span 0\.1; default 0\.6 outside this group\. At 0\.6, no local maximum lay within the matching window in 25% of pairs/);
-  assert.equal(leadText(r), 'Within interval at 0, 7 d only');
-  assert.equal(leadText({ ...r, byLead: byLead.map((g) => ({ ...g, currentIn: true })) }), 'Within interval at all assumed leads');
-  assert.equal(leadText({ ...r, byLead: byLead.map((g) => ({ ...g, currentIn: false })) }), 'Outside interval at all assumed leads');
+  assert.match(out, /span 0\.1; the default, 0\.6, is outside this group\. At 0\.6, the trend had no peak close enough to the clinical peak in 25% of pairs/);
+  assert.equal(leadText(r), 'Equivalent at 0, 7 d only');
+  assert.equal(leadText({ ...r, byLead: byLead.map((g) => ({ ...g, currentIn: true })) }), 'Equivalent at all assumed leads');
+  assert.equal(leadText({ ...r, byLead: byLead.map((g) => ({ ...g, currentIn: false })) }), 'Not equivalent at any assumed lead');
   assert.equal(days(-3), '−3');
   assert.equal(REFERENCES.length > 0 && REFERENCES.every((x) => !/https?:/.test(x)), true); // no links: no domain names in code
 });
@@ -260,6 +260,6 @@ test('12-month views: cluster bootstrap resamples series, and the sentence repor
   const ci = clusterBoot([[1, 1], [0], [0, 0, 0]], rng(1), 500);
   assert.ok(ci[0] >= 0 && ci[1] <= 1 && ci[0] < ci[1]);
   const V = { current: { site: 0.2, combined: 0.1 }, span: { site: { views: 10, series: 4, datesMedian: 53, recommended: 0.3, recommendedInZone: 0.76, currentInZone: 0.66, diff: 0.1, diffCi: [0.077, 0.124], tied: false } } };
-  assert.match(viewSentence(V, 'site'), /^Single site \(n = 10 views of 4 series; median 53 sampling dates per view\): the proportion within 1 SE was highest at 0\.3 \(76%\), against 66% for the default 0\.2; difference \+10 percentage points \(95% CI \+7\.7 to \+12\.4/);
+  assert.match(viewSentence(V, 'site'), /^Single site \(n = 10 views of 4 series; median 53 sampling dates per view\): span 0\.3 was most often within 1 SE of the lowest error \(76% of views\), against 66% for the default, 0\.2; difference \+10 percentage points \(95% CI \+7\.7 to \+12\.4/);
   assert.match(viewSentence({ ...V, span: { site: { ...V.span.site, recommended: 0.2 } } }, 'site'), /default \(0\.2\) was retained/);
 });

@@ -11,7 +11,10 @@
       if (/[?&]sites=/.test(location.search) || location.hash === '#compare') location.replace(`compare.html${location.search}`);
       else if (location.hash === '#ask') location.replace('./#ask');
     </script>
-    <script type="module">import { setFooter } from './js/charts.js'; setFooter();</script>
+    <script src="https://cdn.jsdelivr.net/npm/vega@6.2.0/build/vega.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-lite@6.4.2/build/vega-lite.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-embed@7.1.0/build/vega-embed.min.js"></script>
+    <script type="module" src="js/beta.js"></script>
   </head>
   <body>
     <header class="site-header">
@@ -35,7 +38,13 @@
         <p class="page-title-subtext">Best viewed in landscape mode.</p>
       </header>
 
-      <p class="page-title-subtext">Nothing in beta right now. Find samples is now on the <a href="./#ask">At a Glance</a> page.</p>
+      <!-- Viral loads and Compare sites with the new trend line (public/js/beta.js) -->
+      <section class="viral-load-panel" id="beta-viral">
+        <div id="beta-viral-root"></div>
+      </section>
+      <section class="viral-load-panel" id="beta-compare">
+        <div id="beta-compare-root"></div>
+      </section>
     </main>
 
     <footer class="site-footer">

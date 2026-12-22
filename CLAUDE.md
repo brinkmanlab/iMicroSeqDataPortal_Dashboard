@@ -11,7 +11,7 @@ Proof-of-concept dashboard for the [Canadian iMicroSeq Data Portal](https://imic
 - Keep every existing disclaimer text on the pages word-for-word.
 - Code style: plain, minimal ("caveman") vanilla JS ES modules. No framework, no bundler, no new runtime dependencies.
 - Other public text (every page except where stated otherwise, such as `/analysis`) is concise and written for a general audience with limited scientific knowledge.
-- Analyses (`/analysis` page text, `public/analysis/index.json` entries, and the README, PLAN, PEAKS and any later write-up under analysis/) are written in concise scientific style, as in a journal article: Summary, Methods, Results, Limitations, References; past tense for methods and results; exact quantities with units, n and 95% intervals where available; descriptive headings; no conversational phrasing, second person or rhetorical questions.
+- Analyses (`/analysis` page text, `public/analysis/index.json` entries, and the README, PLAN, PEAKS and any later write-up under analysis/) are written in concise scientific style, as in a journal article: Summary, Methods, Results, Limitations, References; past tense for methods and results; exact quantities with units, n and 95% intervals where available; descriptive headings; no conversational phrasing, second person or rhetorical questions. The page text must be readable by a first-year PhD student from another field: say why each step was done and what a number means, and define technical terms in `public/js/glossary.js` (pop-ups on hover, tap and focus).
 
 ## Layout
 
@@ -25,12 +25,17 @@ Proof-of-concept dashboard for the [Canadian iMicroSeq Data Portal](https://imic
 | `public/js/api.js` | `gql()` (proxy; also direct if the proxy fails or is slow), SQON helpers, `aliased()`/`aliasedMany()` multi-block queries, `fieldList()` |
 | `public/js/charts.js` | Vega-Lite config, panel loading/error states, data tables, URL state, footer |
 | `public/js/index.js`, `public/js/map.js` | At a Glance page |
-| `public/js/dashboard.js`, `public/js/viral.js` | Interactive Dashboard page |
+| `public/js/dashboard.js`, `public/js/viral.js` | Interactive Dashboard page (`public/js/viral.js` and `public/js/compare.js` also draw the beta graphs, with `beta: true`) |
 | `public/qa.html`, `public/js/qa.js` | Data quality checks page (not in the menu; linked from the dashboard footer) |
-| `public/beta.html` | Beta page at `/beta` (linked from no page): empty for now; old `#ask` and compare links redirect |
+| `public/beta.html`, `public/js/beta.js` | Beta page at `/beta` (linked only from the wave characteristics write-up): viral loads and Compare sites graphs with the trend and wave peaks the wave characteristics analysis recommends, for review; old `#ask` and compare links redirect |
+| `public/js/waves.js` | Beta graphs' method: 196-day LOESS on the log scale, wave peaks, spline check. Same maths as `analysis/wave-characteristics/lib.mjs` (`test/beta.test.js` checks) |
 | `public/compare.html`, `public/js/compare.js` | Compare sites at `/compare`: viral load trends at up to 15 sites, each as % of its own peak; linked from viral loads |
 | `public/analysis.html`, `public/js/analysis.js` | Analyses at `/analysis` (linked from no page): list from `public/analysis/index.json`, `?a=<id>` loads `public/js/analysis-<id>.js` with its committed results file |
 | `public/js/analysis-loess-span.js` | LOESS span analysis page part: every number from `public/analysis/loess-span/results.json` and `public/analysis/loess-span/peaks.json` |
+| `public/js/analysis-wave-characteristics.js` | Wave characteristics analysis page part: every number from `public/analysis/wave-characteristics/results.json` and `public/analysis/wave-characteristics/swarm.json` |
+| `public/js/analysis-wave-examples.js` | Its worked examples: real series drawn with the beta graphs' code, from `public/analysis/wave-characteristics/examples.json` |
+| `public/js/glossary.js` | Definitions of technical terms on `/analysis`: `define()` underlines the first use per section and opens a pop-up on hover, tap or focus |
+| `analysis/wave-characteristics/` | Wave characteristics analysis, run by hand, never in the build: `analysis/wave-characteristics/run.mjs` (results), `analysis/wave-characteristics/examples.mjs` (worked examples, after the run), `analysis/wave-characteristics/swarm/confirm.mjs` (further methods and checks), `analysis/wave-characteristics/lib.mjs` (smoothers, wave detection), `analysis/wave-characteristics/README.md` |
 | `analysis/loess-span/` | LOESS span analysis, run by hand, never in the build: `analysis/loess-span/snapshot.mjs` (freeze data), `analysis/loess-span/run.mjs` (results), `analysis/loess-span/run-window.mjs` (post hoc, 12-month display windows), `analysis/loess-span/lib.mjs` (smoothers), `analysis/loess-span/peaks.mjs` (check against clinical peaks, rules in `analysis/loess-span/PEAKS.md`), `analysis/loess-span/README.md` |
 | `public/js/ask.js` | Find samples (proof of concept), on the home page after Samples Captured Over Time: a question becomes portal filters via Claude Haiku, with a download of every matching sample |
 | `scripts/ask-check.mjs` | Live check of Find samples answers (~30 Claude calls, costs cents) |

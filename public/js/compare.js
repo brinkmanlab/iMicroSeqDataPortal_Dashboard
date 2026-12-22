@@ -2,11 +2,14 @@
 // with different units, labs and levels share one y axis (% of site peak).
 // Data: the scheduled build's site files in data/viral/ (scripts/build-viral-loads.mjs); nothing extra is built.
 // Browser globals are only touched inside functions and in the last lines, so the pure helpers import fine in Node.
-import { PALETTE, COMPARE_LOESS_SPAN, LOESS_SPAN_MIN, LOESS_SPAN_MAX, COMPARE_MAX_SITES } from './config.js';
+import {
+  PALETTE, COMPARE_LOESS_SPAN, LOESS_SPAN_MIN, LOESS_SPAN_MAX, COMPARE_MAX_SITES, WAVE_WINDOW, WAVE_WINDOW_MIN, WAVE_WINDOW_MAX,
+} from './config.js';
+import { windowTrend, wavePeaks, parseWindow, EDGE_DAYS } from './waves.js';
 import { BLANK } from './rules.js';
 import {
   BASE, ALL, PRESETS, toggle, fillSelect, getJSON, siteSeries, bestUnit, withTrend, parseSpan, rangeStart, pickOrganism, label, siteText,
-  day, dateWindow, xScale, presetButtons, rangeNote, onDateBox, compareDefaults,
+  day, dateWindow, xScale, presetButtons, rangeNote, onDateBox, compareDefaults, windowField,
 } from './viral.js';
 import { embed, colorScale, panel, failed, dataTable, getParam, setParams } from './charts.js';
 
@@ -44,11 +47,12 @@ export function siteList(idx, now = Date.now()) {
 // whole series, or on the window only when full is false), all multiplied by 100 / the trend's highest value
 // in the window, so the trend peaks at 100. raw: not multiplied. LOESS is linear in y, so scaling after the
 // fit gives the same curve as scaling the data first.
+// trend: another way to fit it, (rows on screen, whole series) -> rows with valueSmooth (beta graph).
 // peak is null when the window has no data; rows is empty when the trend is 0 throughout (nothing to scale).
-export function scaleToPeak(series, { from, to, span = COMPARE_LOESS_SPAN, full = true, raw = false }) {
+export function scaleToPeak(series, { from, to, span = COMPARE_LOESS_SPAN, full = true, raw = false, trend = null }) {
   const visible = series.filter((d) => d.date >= from && d.date <= to);
   if (!visible.length) return { peak: null, rows: [] };
-  const fitted = withTrend(visible, full ? series : visible, span);
+  const fitted = trend ? trend(visible, series) : withTrend(visible, full ? series : visible, span);
   const peak = Math.max(...fitted.map((d) => d.valueSmooth));
   const k = raw ? 1 : peak > 0 ? 100 / peak : 0;
   if (!k) return { peak, rows: [] };
@@ -118,12 +122,40 @@ export function compareSpec(rows, { sites, yTitle, log, points, raw, narrow, fro
   };
 }
 
+// Beta graph: a diamond per wave peak, in its site's colour (hollow: not sure). peaks: { site, date, value, sure }.
+export function addPeaks(spec, peaks) {
+  if (!peaks.length || !spec.layer) return spec;
+  const line = spec.layer.find((l) => l.mark.type === 'line').encoding;
+  const { domain, range } = line.color.scale;
+  const layer = {
+    data: { values: peaks.map((p) => ({ ...p, fill: p.sure ? range[domain.indexOf(p.site)] : '#ffffff' })) },
+    mark: { type: 'point', shape: 'diamond', size: 130, strokeWidth: 2 },
+    encoding: {
+      x: line.x,
+      y: { ...line.y, field: 'value' },
+      stroke: line.color,
+      fill: { field: 'fill', type: 'nominal', scale: null },
+      opacity: line.opacity,
+    },
+  };
+  spec.layer.splice(-1, 0, layer); // under the hover layer
+  return spec;
+}
+
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 const select = (id, text) =>
   `<label class="field-select viral-field-select"><span class="label">${text}</span><select id="${id}"></select></label>`;
 
-function markup() {
+const BETA_NOTE = `
+  Each line is one site's trend, divided by that site's highest trend value between From and To, so 100% is each site's own peak.
+  Lines compare timing and shape, not size: 100% at one site can be less virus than 20% at another.<br>
+  Each point on a line is worked out from the samples in the <span id="compare-window-shown">${WAVE_WINDOW}</span> days around it, and the closest samples count most. The number of days is the same for every site, so differences in how often sites are sampled matter less.<br>
+  ◆ marks the peak of a wave: at least double the level before and after it. ◇ is a less certain peak, which a second method did not find. Peaks are not marked in the first or last ${EDGE_DAYS} days of a site's data or near gaps in sampling: there is too little data to date them.<br>
+  Scaling removes the measurement unit (each site uses its unit with the most dates), but not differences in lab methods, gene targets or sampling between sites.
+  Log scale shows fold change. Click a site in the legend to highlight it.`;
+
+function markup(beta) {
   return `
   <header class="explore-header">
     <div class="explore-kicker">
@@ -153,11 +185,12 @@ function markup() {
         <div class="viral-chart-toggles">
           ${toggle('compare-scale', '% of each site\'s peak', true)}
           ${toggle('compare-points', 'Show data points', false)}
-          ${toggle('compare-full', 'Full-series LOESS', true)}
+          ${beta ? toggle('compare-peaks', 'Mark wave peaks', true) + toggle('compare-old', 'Switch to the current Compare trend', false)
+            : toggle('compare-full', 'Full-series LOESS', true)}
           ${toggle('compare-log', 'Log scale', false)}
-          <label class="viral-span-field"><span>LOESS span</span>
+          ${beta ? windowField('compare') : `<label class="viral-span-field"><span>LOESS span</span>
             <input type="number" id="compare-span" class="viral-date-cal-input viral-span-input"
-              min="${LOESS_SPAN_MIN}" max="${LOESS_SPAN_MAX}" step="0.05" value="${COMPARE_LOESS_SPAN}" /></label>
+              min="${LOESS_SPAN_MIN}" max="${LOESS_SPAN_MAX}" step="0.05" value="${COMPARE_LOESS_SPAN}" /></label>`}
         </div>
       </div>
     </div>
@@ -167,11 +200,11 @@ function markup() {
       <p class="viral-notice" id="compare-notice" role="status" hidden></p>
       <div id="compare-chart" class="viral-load-chart"></div>
     </div>
-    <p class="explore-subtitle viral-load-smoothing-note">
+    <p class="explore-subtitle viral-load-smoothing-note">${beta ? BETA_NOTE : `
       Each line is one site's LOESS trend (polynomial degree 2, span <span id="compare-span-shown">${COMPARE_LOESS_SPAN}</span>), divided by that site's highest trend value between From and To, so 100% is each site's own peak.
       Lines compare timing and shape, not size: 100% at one site can be less virus than 20% at another.<br>
       Scaling removes the measurement unit (each site uses its unit with the most dates), but not differences in lab methods, gene targets or sampling between sites.
-      Log scale shows fold change. Click a site in the legend to highlight it.
+      Log scale shows fold change. Click a site in the legend to highlight it.`}
     </p>
     <div id="compare-table"></div>
   </div>`;
@@ -196,8 +229,11 @@ function fillAdd(el, sites, chosen, organism) {
   el.value = '';
 }
 
-function compareSites(rootEl) {
-  rootEl.innerHTML = markup();
+// beta: the version on beta.html, with the trend and wave peaks of waves.js. prefix: put before its keys in the
+// address, so it can share a page with the viral loads graph.
+export function compareSites(rootEl, { beta = false, prefix = '' } = {}) {
+  rootEl.innerHTML = markup(beta);
+  const param = (k) => getParam(prefix + k);
   const $ = (id) => rootEl.querySelector(`#${id}`);
   const chartEl = $('compare-chart');
   const files = new Map(); // site id -> Promise<json>
@@ -212,7 +248,7 @@ function compareSites(rootEl) {
   // Another choice: same dates as now, so the x-axis stays put.
   const keep = () => { if (shown) Object.assign(st, shown); };
   // Viewer's choices; null = default. Resolved against the data on every update.
-  const st = { organism: null, gene: null, ids: [], from: null, to: null, span: null, log: false, raw: false };
+  const st = { organism: null, gene: null, ids: [], from: null, to: null, span: null, window: null, log: false, raw: false };
 
   const getFile = (id) => {
     if (!files.has(id)) {
@@ -301,8 +337,14 @@ function compareSites(rootEl) {
     rangeNote($('compare-range-note'), win, dates, withData === 1 ? 'This site has' : 'These sites have');
 
     const span = st.span ?? COMPARE_LOESS_SPAN;
-    $('compare-span').value = span;
-    $('compare-span-shown').textContent = span;
+    const days = st.window ?? WAVE_WINDOW;
+    for (const [id, v] of beta ? [['compare-window', days]] : [['compare-span', span]]) {
+      $(id).value = v;
+      $(`${id}-shown`).textContent = v;
+    }
+    const old = beta && $('compare-old').checked; // the live page's trend instead (its default span, full series)
+    const fit = beta && !old ? { trend: (visible, series) => windowTrend(visible, series, days) } : { full: beta || $('compare-full').checked };
+    const peaks = [];
     const rows = [];
     const missing = [];
     const outside = [];
@@ -312,10 +354,16 @@ function compareSites(rootEl) {
         missing.push(p.s.label);
         continue;
       }
-      const { peak, rows: r } = scaleToPeak(p.series, { from, to, span, full: $('compare-full').checked, raw: st.raw });
+      const { peak, rows: r } = scaleToPeak(p.series, { from, to, span, ...fit, raw: st.raw });
       if (peak == null) outside.push(p.s.label);
       else if (!r.length) flat.push(p.s.label);
       for (const d of r) rows.push({ ...d, site: p.s.label, unit: label(p.unit) });
+      if (beta && !old && r.length && $('compare-peaks').checked) {
+        for (const w of wavePeaks(p.series, days)) {
+          // A peak between two samples can be a hair above the highest trend value at a sample: keep it at 100%.
+          if (w.date >= from && w.date <= to) peaks.push({ ...w, site: p.s.label, value: Math.min(w.height, peak) * (st.raw ? 1 : 100 / peak) });
+        }
+      }
     }
     const units = [...new Set(per.filter((p) => p.series.length).map((p) => label(p.unit)))];
     const what = gene === ALL ? organism : `${organism} (${label(gene)})`;
@@ -340,6 +388,7 @@ function compareSites(rootEl) {
       empty: chosen.length ? 'No data for selected filters' : 'Add a site to compare',
       height: 'container', // styles.css: on wide screens the space under the sites, beside the choices
     });
+    addPeaks(spec, peaks);
     try {
       const res = await embed(chartEl, spec);
       if (token !== seq) return res.view.finalize(); // a newer update owns the chart
@@ -356,16 +405,17 @@ function compareSites(rootEl) {
       { file: 'compare-sites' });
 
     const custom = st.from || st.to;
-    setParams({
+    const state = {
       organism,
       gene: gene === ALL || genes.length === 1 ? null : gene,
       sites: st.ids.join(',') || null,
       from: custom ? from : null,
       to: custom ? to : null,
-      span: st.span == null || st.span === COMPARE_LOESS_SPAN ? null : st.span,
+      ...(beta ? { window: st.window === WAVE_WINDOW ? null : st.window } : { span: st.span == null || st.span === COMPARE_LOESS_SPAN ? null : st.span }),
       log: st.log ? '1' : null,
       raw: st.raw ? '1' : null,
-    });
+    };
+    setParams(Object.fromEntries(Object.entries(state).map(([k, v]) => [prefix + k, v])));
   }
 
   function syncDates(dates, from, to) {
@@ -400,28 +450,30 @@ function compareSites(rootEl) {
     }));
     $('compare-scale').onchange = (e) => { st.raw = !e.target.checked; update(); };
     $('compare-points').onchange = update;
-    $('compare-full').onchange = update;
+    for (const id of beta ? ['compare-peaks', 'compare-old'] : ['compare-full']) $(id).onchange = update;
     $('compare-log').onchange = (e) => { st.log = e.target.checked; update(); };
     // 'change' fires on Enter or leaving the box. Not a number: back to the current span.
-    $('compare-span').onchange = (e) => { st.span = parseSpan(e.target.value) ?? st.span; update(); };
+    if (beta) $('compare-window').onchange = (e) => { st.window = parseWindow(e.target.value, WAVE_WINDOW_MIN, WAVE_WINDOW_MAX) ?? st.window; update(); };
+    else $('compare-span').onchange = (e) => { st.span = parseSpan(e.target.value) ?? st.span; update(); };
   }
 
   function setup(loaded) {
     idx = loaded;
     sites = siteList(idx).sort((a, b) => a.province.localeCompare(b.province) || a.label.localeCompare(b.label));
     byId = new Map(sites.map((s) => [s.id, s]));
-    const want = getParam('sites');
+    const want = param('sites');
     const ids = want != null
       ? want.split(',').filter(Boolean)
       : compareDefaults(sites);
     st.ids = [...new Set(ids.filter((id) => byId.has(id)))].slice(0, MAX_SITES);
     lost = new Set(ids.filter((id) => !byId.has(id))).size;
-    for (const k of ['organism', 'gene']) st[k] = getParam(k);
-    st.from = day(getParam('from'));
-    st.to = day(getParam('to'));
-    st.span = parseSpan(getParam('span'));
-    st.log = getParam('log') === '1';
-    st.raw = getParam('raw') === '1';
+    for (const k of ['organism', 'gene']) st[k] = param(k);
+    st.from = day(param('from'));
+    st.to = day(param('to'));
+    st.span = beta ? null : parseSpan(param('span'));
+    st.window = parseWindow(param('window'), WAVE_WINDOW_MIN, WAVE_WINDOW_MAX);
+    st.log = param('log') === '1';
+    st.raw = param('raw') === '1';
     bind();
   }
 
@@ -432,4 +484,5 @@ function compareSites(rootEl) {
   });
 }
 
-if (typeof document !== 'undefined') compareSites(document.getElementById('compare-root'));
+// compare.html only: beta.js imports this file too and starts its own.
+if (globalThis.document?.getElementById('compare-root')) compareSites(document.getElementById('compare-root'));
